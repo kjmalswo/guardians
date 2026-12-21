@@ -79,9 +79,9 @@ export function watchRelease(onNew) {
 
 let opened = false
 export function unreadNotes() {
-  if (opened || !releases.notes.length) return false
+  if (opened || !releases.note) return false
   try {
-    return localStorage.getItem(seen) !== releases.notes[0].id
+    return localStorage.getItem(seen) !== releases.note.id
   } catch {
     return false
   }
@@ -90,22 +90,22 @@ export function unreadNotes() {
 export function showNotes(show) {
   show('notes', ui.patchNotes, '<section class="notes"></section>')
   const container = document.querySelector('#modal .notes')
-  if (!releases.notes.length) container.textContent = ui.noNotes
-  for (const { id, title, changes } of releases.notes) {
-    const article = document.createElement('article')
-    const head = document.createElement('h3')
-    head.textContent = id + ' · ' + title
-    const list = document.createElement('ul')
-    for (const change of changes) {
-      const item = document.createElement('li')
-      item.textContent = change
-      list.append(item)
-    }
-    article.append(head, list)
-    container.append(article)
+  const note = releases.note
+  if (!note) {
+    container.textContent = ui.noNotes
+    return
   }
+  const head = document.createElement('h3')
+  head.textContent = note.id + ' · ' + note.title
+  const list = document.createElement('ul')
+  for (const change of note.changes) {
+    const item = document.createElement('li')
+    item.textContent = change
+    list.append(item)
+  }
+  container.append(head, list)
   opened = true
   try {
-    if (releases.notes.length) localStorage.setItem(seen, releases.notes[0].id)
+    localStorage.setItem(seen, note.id)
   } catch {}
 }

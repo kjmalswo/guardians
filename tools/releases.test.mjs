@@ -86,7 +86,7 @@ test('보이는 탭에서 새 빌드만 한 번 알림, 패치노트 읽음 기�
   restore('document', Object.assign(new EventTarget(), { hidden: true }))
   restore('localStorage', storage())
   assert.equal(unreadNotes(), true)
-  localStorage.setItem('guardians.notes', releases.notes[0].id)
+  localStorage.setItem('guardians.notes', releases.note.id)
   assert.equal(unreadNotes(), false)
   let check,
     calls = 0,
@@ -143,5 +143,6 @@ test('신규 수호신과 패치노트 양식을 기본 데이터에 추가 가�
   }
   const note = example('patch-note')
   assert(typeof note.id === 'string' && note.title && note.changes.length)
-  assert.equal(new Set(releases.notes.map((n) => n.id)).size, releases.notes.length)
+  assert.equal(releases.notes, undefined)
+  assert(typeof releases.note.id === 'string' && releases.note.title && releases.note.changes.length)
 })

@@ -3,36 +3,11 @@ window.GAME_DB = {
     "pollMs": 60000,
     "timeoutMs": 8000,
     "saveSchema": 1,
-    "notes": [
-      {
-        "id": "04",
-        "title": "축복 선택 개선",
-        "changes": ["레벨업에 선택 버튼 추가", "유니콘·늑대·용·뱀 문장 색상 조정"]
-      },
-      {
-        "id": "03",
-        "title": "신규 수호신",
-        "changes": ["유니콘 · 돌진과 회복", "거미 · 웹 표식과 광역 기절"]
-      },
-      {
-        "id": "02",
-        "title": "화면 개선",
-        "changes": [
-          "R 문장 확대 오류 수정",
-          "수호신 선택 화면과 전투 UI 개선",
-          "성장 트리에서 스킬별 축복 확인"
-        ]
-      },
-      {
-        "id": "01",
-        "title": "수호신 크기 조정",
-        "changes": [
-          "뱀 크기 감소, 매·용 크기 증가",
-          "전투 중 우클릭 메뉴 차단",
-          "업데이트 시 전투 저장 및 이어하기"
-        ]
-      }
-    ]
+    "note": {
+      "id": "05",
+      "title": "PvP 체력 조정",
+      "changes": ["대전 체력이 수호신 기본 체력의 6배에서 10배로 증가했습니다."]
+    }
   },
   "ui": {
     "patchNotes": "패치노트",
@@ -114,7 +89,7 @@ window.GAME_DB = {
       "radius": 12,
       "closingTime": 30,
       "minRadius": 4,
-      "hpScale": 6,
+      "hpScale": 10,
       "bodyRadius": 0.56,
       "stunLimit": 0.38,
       "slowRatio": 0.77,

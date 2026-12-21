@@ -1518,10 +1518,6 @@ dialog a.outline {
   line-height: 1.65;
   word-break: keep-all;
 }
-.notes article + article {
-  margin-top: 1em;
-  border-top: 1px solid #d6bb8144;
-}
 .notes h3 {
   margin: 0.55em auto;
   color: var(--gold);
