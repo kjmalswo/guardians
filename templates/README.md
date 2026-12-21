@@ -16,7 +16,7 @@
 
 ## 패치노트와 배포
 
-1. [patch-note.json](patch-note.json)을 복사해 `releases.notes` 배열 **맨 앞**에 넣고 새 문자열 `id`, 제목, 변경 내역을 작성합니다. 최신 ID가 바뀌면 브라우저별로 타이틀에서 한 번 자동으로 열립니다. 타이틀의 패치노트 버튼으로 전체 기록을 다시 열 수 있습니다.
+1. [patch-note.json](patch-note.json)을 복사해 `releases.notes` 배열 **맨 앞**에 넣고 새 문자열 `id`, 제목, 변경 내역을 작성합니다. 플레이어가 체감할 변경점만 한 줄씩 짧게 적습니다. 최신 ID가 바뀌면 브라우저별로 타이틀에서 한 번 자동으로 열립니다. 타이틀의 패치노트 버튼으로 전체 기록을 다시 열 수 있습니다.
 2. Node.js 24에서 `npm ci` 후, 한글 문구가 바뀌었다면 Noto CJK와 fonttools가 있는 환경에서 `sh tools/font.sh`를 실행합니다. `npm run build`로 `game.js`와 `version.json`을 함께 생성합니다. `node --test tools/releases.test.mjs`로 복원과 알림, 양식을 확인합니다.
 3. 소스와 생성 파일을 한 커밋으로 올립니다. 웹 버전은 보이는 탭에서 1분 간격으로 빌드 ID를 확인합니다. 알림을 누르면 같은 탭의 sessionStorage에 저장 후 새로고침하고, 복원 성공 후 임시 저장을 지웁니다. 파일로 직접 실행할 때는 배포를 확인하지 않습니다.
 4. 저장 구조를 바꾸면 기존 `releases.saveSchema`에 맞는 변환을 `src/releases.js`에 먼저 구현합니다. 패치노트 추가나 일반 콘텐츠 수정 때는 스키마를 변경하지 않습니다.

@@ -17,7 +17,7 @@
 <div class="head"><h1 data-t="title"></h1><i></i></div>
 <div id="tiles"></div>
 <div class="mode-row"><button id="start" class="primary"></button><button id="duel"></button></div>
-<nav><button id="controls"></button><b>✧</b><button id="tree"></button><b>✧</b><button id="notes"></button></nav>
+<nav><button id="controls"></button><button id="tree"></button><button id="notes"></button></nav>
 </section>
 <section id="show">
 <div class="relic"><div class="aura"></div><svg id="orbit" viewBox="-240 -240 480 480"></svg><div id="sigil"></div></div>
@@ -27,17 +27,16 @@
 </main>
 <section id="play" hidden>
 <canvas id="world"></canvas>
-<div id="ultimateCrest" aria-hidden="true"></div>
 <canvas id="fx"></canvas>
 <div id="hud">
-<div class="vitals"><div id="medal"></div><div class="life"><div id="rank"></div><div class="bar"><i id="hp"></i><span id="health"></span></div><div class="bar exp"><i id="xp"></i></div></div></div>
+<div class="vitals"><div id="medal"></div><div class="life"><div class="rank-line"><span id="rank"></span><span id="tally"></span></div><div class="bar"><i id="hp"></i><span id="health"></span></div><div class="bar exp"><i id="xp"></i></div></div></div>
 <div class="stage"><strong id="wave"></strong><small id="enemies"></small><div id="boss"></div></div>
 <div id="opponent" hidden><div id="rivalName"></div><div class="bar"><i id="rivalHp"></i><span id="rivalHealth"></span></div></div>
 <button id="pause"></button><div id="actions"></div><div id="banner"></div><div id="joystick"><i></i></div>
 </div>
 </section>
 <button id="update" type="button" aria-live="polite" hidden></button>
-<dialog id="modal"></dialog>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
 <script src="game-db.js"></script>
 <script src="art/models.js"></script>
 <script src="game.js"></script>

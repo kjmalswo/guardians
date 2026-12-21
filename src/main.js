@@ -1,3 +1,4 @@
+import { startUltimate } from './ultimate.js'
 import { saveUpdate, readUpdate, consumeUpdate, watchRelease, unreadNotes, showNotes } from './releases.js'
 import { icon, emblem, sky, spellIcon } from './art.js'
 import { Battle } from './combat.js'
@@ -129,10 +130,15 @@ function select(index) {
     ],
     { duration: 350 },
   )
-  $('info').innerHTML =
-    `<div class="title"><i></i><h2>${g.name}</h2><i></i></div><div class="attributes">${g.type}<em></em>${g.style}</div><p>${g.desc}</p>
-  <div class="skills">${g.skills.map(([name, type, desc, cd], i) => `<button class="skill"><span class="symbol">${spellIcon(type)}</span><div><kbd>${u.keys3[i]}</kbd>${name}</div><span class="tip">${desc} · ${cd}${u.seconds}</span></button>`).join('')}</div>`
-  for (const item of document.querySelectorAll('.skill')) item.onclick = () => tree()
+  $('info').innerHTML = `<div class="title"><i></i><h2>${g.name}</h2><i></i></div>
+    <div class="attributes">${g.style}</div><p>${g.desc}</p>
+    <div class="skills">${g.skills
+      .map(
+        ([name, type, desc, cd], i) =>
+          `<button class="skill" aria-describedby="tip${i}"><span class="symbol">${spellIcon(type)}</span><span class="skill-label"><kbd>${u.keys3[i]}</kbd>${name}</span><span class="tip" role="tooltip" id="tip${i}">${desc} · ${u.cooldown} ${cd}${u.seconds}</span></button>`,
+      )
+      .join('')}</div>`
+  document.querySelectorAll('.skill').forEach((item, i) => (item.onclick = () => tree(i)))
 }
 function hide() {
   if (modal.open) modal.close()
@@ -142,8 +148,9 @@ function hide() {
 }
 function show(kind, title, body = '', close = true, wide = false) {
   screen = kind
+  modal.dataset.screen = kind
   modal.className = wide ? 'wide' : ''
-  modal.innerHTML = `${close ? '<button id="cancel" class="close"></button>' : ''}<h2>${title}</h2>${body}`
+  modal.innerHTML = `<h2 id="dialog-title">${title}${close ? '<button id="cancel" class="close"></button>' : ''}</h2>${body}`
   if (close) button('cancel', goBack, icon('close'), u.close)
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
@@ -164,43 +171,58 @@ function stackAmount(i, count) {
   if (r.stackFlat.includes(key)) return +value.toFixed(2)
   return +(value * 100).toFixed(2) + (r.stackPoints.includes(key) ? '%p' : '%')
 }
-function tree() {
+function tree(initial = 0) {
   const g = all[selected]
-  let stats = game
+  const stats = game
     ? [game.p.max, Math.round(game.basicPower * game.mult), +game.speed.toFixed(2), +(1 / game.delay).toFixed(2)]
     : [g.hp, g.power, g.speed, +(1 / g.delay).toFixed(2)]
   show(
     'tree',
     g.name + ' · ' + u.build,
     `<div class="stats">${stats.map((n, i) => `<span>${u.stats[i]}<b>${n}</b></span>`).join('')}</div>
-  <p>${u.passive} · ${g.basic} — ${g.basicDesc}</p>
-  ${g.skills.map(([name, , text, cd], i) => `<p><kbd>${u.keys3[i]}</kbd> ${name} · ${text} (${game ? +game.cd(i).toFixed(2) : cd}${u.seconds})</p>`).join('')}
-  <div class="columns">${g.branches
-    .map(
-      (branch, j) =>
-        `<section class="branch"><h3>${branch}${game ? ' · ' + game.rank(j) : ''}</h3>${g.tree
-          .slice(j * r.treeSize, (j + 1) * r.treeSize)
-          .map(([name, desc], k) => {
-            let i = j * r.treeSize + k,
-              owned = game?.owned.includes(i),
-              locked = game ? !game.unlocked(i) : !!r.unlock[k]
-            const count = game?.stacks[i] || 0
-            const extra = count > 1 ? `<small>${u.stackTotal} ${stackAmount(i, count)}</small>` : ''
-            return `<div class="${owned ? 'owned' : locked ? 'locked' : ''}">${owned ? '×' + count + ' ' : locked ? '◇ ' : ''}${name}<small>${desc}</small>${extra}</div>`
-          })
-          .join('')}</section>`,
-    )
-    .join('')}</div><p>${u.levelHint}</p>`,
+    <div class="basic-line"><strong>${u.passive} · ${g.basic}</strong> ${g.basicDesc}</div>
+    <div class="branch-tabs" role="group" aria-label="${u.blessings}">${g.skills
+      .map(
+        ([name, type], j) =>
+          `<button aria-controls="branch" aria-pressed="false">${spellIcon(type)}<span><kbd>${u.keys3[j]}</kbd>${name}</span></button>`,
+      )
+      .join('')}</div>
+    <section id="branch" aria-live="polite"></section><p class="level-hint">${u.levelHint}</p>`,
     true,
     true,
   )
+  const tabs = [...modal.querySelectorAll('.branch-tabs button')]
+  function openBranch(j) {
+    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', i === j))
+    const [, , desc, cd] = g.skills[j]
+    const start = j * r.treeSize
+    const rows = g.tree
+      .slice(start, start + r.treeSize)
+      .map(([name, effect], k) => {
+        const i = start + k
+        const count = game?.stacks[i] || 0
+        const locked = !count && (game ? !game.unlocked(i) : !!r.unlock[k])
+        const status = count ? '×' + count : locked ? u.locked : ''
+        const extra = count > 1 ? `<small>${u.stackTotal} ${stackAmount(i, count)}</small>` : ''
+        return `<li class="${count ? 'owned' : ''}"><b>${name}</b><span>${effect}${extra}</span><em>${status}</em></li>`
+      })
+      .join('')
+    $('branch').innerHTML =
+      `<div class="skill-summary"><span>${desc}</span><strong>${u.cooldown} ${game ? +game.cd(j).toFixed(2) : cd}${u.seconds}</strong></div>
+    <h3>${g.branches[j]} · ${u.blessings}${game ? '　' + u.skillRank + ' ' + game.rank(j) : ''}</h3><ul>${rows}</ul>`
+  }
+  tabs.forEach((tab, j) => (tab.onclick = () => openBranch(j)))
+  openBranch(initial)
 }
 function settings() {
   show(
     'settings',
     u.settings,
     Object.keys(prefs)
-      .map((k) => `<div class="row">${u[k]}<button id="pref-${k}">${prefs[k] ? u.on : u.off}</button></div>`)
+      .map(
+        (k) =>
+          `<div class="row">${u[k]}<button id="pref-${k}" aria-pressed="${prefs[k]}">${prefs[k] ? u.on : u.off}</button></div>`,
+      )
       .join(''),
   )
   for (let k of Object.keys(prefs))
@@ -288,7 +310,7 @@ function level() {
     const total = count
       ? `<small class="stack-total">×${count} → ×${count + 1} · ${u.stackTotal} ${stackAmount(i, count)} → ${stackAmount(i, count + 1)}</small>`
       : ''
-    return `${spellIcon(g.skills[j][1])}<small>${j + 1} · ${u.keys3[j]} · ${g.branches[j]} ${rank} → ${rank + 1}</small><b>${name}</b><small>${count ? u.stackBase + ' · ' : ''}${desc}</small>${total}`
+    return `<span class="pick-key"><kbd>${j + 1}</kbd>${u.keys3[j]} · ${g.branches[j]}</span>${spellIcon(g.skills[j][1])}<b>${name}</b><span class="rank-change">${u.skillRank} ${rank} → ${rank + 1}</span><small>${count ? u.stackBase + ' · ' : ''}${desc}</small>${total}`
   }
   const cards = game.choices.map((i, j) => {
     let menu = ''
@@ -557,9 +579,9 @@ function enter(battle) {
   reset()
   $('lobby').hidden = true
   $('play').hidden = false
-  const crest = emblem(game.g)
-  $('medal').innerHTML = crest
-  $('ultimateCrest').innerHTML = crest
+  $('medal').innerHTML = emblem(game.g)
+  view.pulse = null
+  text('tally', '')
   lastUltimateCd = game.p.cd[2]
   crestBuffer = null
   if (window.AudioContext) {
@@ -627,31 +649,10 @@ function text(id, value) {
   if (el.textContent !== value) el.textContent = value
 }
 function showUltimateCrest() {
-  const {
-    durationMs,
-    opacity,
-    fadeIn,
-    fadeOutStart,
-    startScale,
-    peakScale,
-    coverAt,
-    coverScale,
-    endScale,
-    coverOpacity,
-  } = r.ultimateCrest
-  const crest = $('ultimateCrest').firstElementChild
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const diagonal = Math.hypot(innerWidth, innerHeight) / Math.max(1, crest.parentElement.clientWidth)
-  const scale = (n) => `scale(${reduced ? 1 : n})`
-  crest.animate(
-    [
-      { opacity: 0, transform: scale(startScale), easing: 'ease-out' },
-      { opacity, transform: scale(peakScale), offset: fadeIn },
-      { opacity, transform: scale(peakScale), offset: fadeOutStart, easing: 'ease-in' },
-      { opacity: coverOpacity, transform: scale(diagonal * coverScale), offset: coverAt },
-      { opacity: 0, transform: scale(diagonal * endScale) },
-    ],
-    durationMs,
+  view.pulse = startUltimate(
+    game.g,
+    performance.now(),
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
   if (prefs.sound && crestBuffer && enableAudio()) {
     const cue = ctx.createBufferSource()
@@ -663,8 +664,6 @@ function showUltimateCrest() {
 function hud() {
   const { p, wave, clear, boss, rest, enemies, pending, level, need, xp, kills, g, banner } = game
   // Only a successful local cast (server-confirmed in PvP) starts a new R cooldown.
-  if (p.cd[2] > lastUltimateCd) showUltimateCrest()
-  lastUltimateCd = p.cd[2]
   if (!game.duel && best < clear) {
     best = clear
     save()
@@ -674,7 +673,11 @@ function hud() {
   else {
     $('xp').style.width = Math.min(1, xp / need) * 100 + '%'
 
-    text('rank', g.name + '  ·  ' + u.level + ' ' + level + '　' + u.kills + ' ' + kills)
+    text('rank', g.name + ' · ' + u.level + ' ' + level)
+    text(
+      'tally',
+      u.kills + ' ' + kills + (game.id === 'wolf' ? ' · ' + u.companions + ' ' + game.pets.length : ''),
+    )
     text('wave', u.wave + ' ' + wave)
     text('enemies', rest ? u.next + ' ' + Math.ceil(rest) : u.left + ' ' + (pending + enemies.length))
     let king = enemies.find((e) => e.kind === 'boss')
@@ -695,7 +698,6 @@ function hud() {
       text('banner', game.notice)
       $('banner').style.opacity = Math.min(1, game.noticeTime)
     }
-    if (game.id === 'wolf') text('rank', $('rank').textContent + '　' + u.companions + ' ' + game.pets.length)
   }
   text('health', Math.ceil(p.hp) + ' / ' + p.max)
   ;[p.dash, ...p.cd].forEach((cd, i) => {
@@ -738,6 +740,8 @@ function frame(now) {
         dt -= step
         clearActions()
       }
+    if (game.p.cd[2] > lastUltimateCd) showUltimateCrest()
+    lastUltimateCd = game.p.cd[2]
     view.render(game, prefs.motion)
     hud()
     if (game.mode === 'up') level()

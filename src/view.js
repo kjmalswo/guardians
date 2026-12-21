@@ -1,3 +1,4 @@
+import { drawUltimate } from './ultimate.js'
 import { decodeGuardian, guardianMaterial, poseGuardian } from './guardian.js'
 import { MagicPass } from './magic.js'
 import {
@@ -312,6 +313,7 @@ export class View {
       c = game.g.color,
       p = game.p
     ctx.clearRect(0, 0, this.w, this.h)
+    if (this.pulse) this.pulse = drawUltimate(ctx, this.pulse, this.w, this.h, performance.now())
     const ellipse = (q, radius, color, alpha = 1, width = 2, fill = 0, a = 0, arc = Math.PI) => {
       let [x, y] = this.project(q, 0.06)
       ctx.save()
