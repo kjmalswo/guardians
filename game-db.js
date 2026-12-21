@@ -161,6 +161,7 @@ window.GAME_DB = {
     "spiritOffset": 2.39,
     "spiritGlow": 0.66,
     "spiritTime": 0.8,
+    "ultimateCrest": { "durationMs": 1150, "opacity": 0.32, "fadeIn": 0.2, "fadeOutStart": 0.36 },
     "spiritAlpha": 0.81,
     "pivots": {
       "legL": [-0.176,1.42,0.036],

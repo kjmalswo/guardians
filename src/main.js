@@ -462,6 +462,7 @@ async function prepare() {
     view = instance
   }
 }
+let lastUltimateCd
 function enter(battle) {
   oldBest = best
   game = battle
@@ -475,7 +476,10 @@ function enter(battle) {
   reset()
   $('lobby').hidden = true
   $('play').hidden = false
-  $('medal').innerHTML = emblem(game.g)
+  const crest = emblem(game.g)
+  $('medal').innerHTML = crest
+  $('ultimateCrest').innerHTML = crest
+  lastUltimateCd = game.p.cd[2]
   $('actions').innerHTML = [
     [u.control[2][0], 'dash', u.dash],
     ...game.g.skills.map(([name, type], i) => [u.keys3[i], type, name]),
@@ -528,8 +532,23 @@ function text(id, value) {
   const el = $(id)
   if (el.textContent !== value) el.textContent = value
 }
+function showUltimateCrest() {
+  const { durationMs, opacity, fadeIn, fadeOutStart } = r.ultimateCrest
+  $('ultimateCrest').firstElementChild.animate(
+    [
+      { opacity: 0 },
+      { opacity, offset: fadeIn },
+      { opacity, offset: fadeOutStart },
+      { opacity: 0 },
+    ],
+    { duration: durationMs, easing: 'ease-out' },
+  )
+}
 function hud() {
   const { p, wave, clear, boss, rest, enemies, pending, level, need, xp, kills, g, banner } = game
+  // Only a successful local cast (server-confirmed in PvP) starts a new R cooldown.
+  if (p.cd[2] > lastUltimateCd) showUltimateCrest()
+  lastUltimateCd = p.cd[2]
   if (!game.duel && best < clear) {
     best = clear
     save()
