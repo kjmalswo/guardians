@@ -205,7 +205,7 @@ export class Battle {
     if (e.hp <= 0 || e.spawn) return
     const b = this.b,
       id = this.id
-    const crit = !raw && Math.random() < r.crit + (b.crit || 0)
+    const crit = !raw && !e.duelist && Math.random() < r.crit + (b.crit || 0)
     if (!raw) {
       if ((e.dot || e.slow) && b.marked) damage *= 1 + b.marked
       if (id === 'dragon' && element) {
@@ -237,7 +237,7 @@ export class Battle {
       crit,
       raw,
     })
-    if (e.hp > 0) return
+    if (e.hp > 0 || e.duelist) return
     this.kills++
     this.xp += e.t.xp || r.expBoss
     this.fx('hit', e, color, e.size, r.sparkTime)
@@ -453,14 +453,8 @@ export class Battle {
       }
     }
   }
-  monster(e, dt) {
-    const { p, b } = this,
-      t = e.t,
-      boss = e.kind === 'boss'
-    if (e.spawn) {
-      dec(e, 'spawn', dt)
-      return
-    }
+  status(e, dt) {
+    const b = this.b
     for (const key of ['flash', 'slow', 'stun', 'mark', 'cd', 'special']) dec(e, key, dt)
     if (e.dot) {
       e.dotTimer -= dt
@@ -480,6 +474,16 @@ export class Battle {
       dec(e, 'dot', dt)
       if (!e.dot) e.stacks = 0
     }
+  }
+  monster(e, dt) {
+    const { p } = this,
+      t = e.t,
+      boss = e.kind === 'boss'
+    if (e.spawn) {
+      dec(e, 'spawn', dt)
+      return
+    }
+    this.status(e, dt)
     if (e.stun || e.hp <= 0) return
     if (e.wind) {
       dec(e, 'wind', dt)
@@ -523,23 +527,7 @@ export class Battle {
     }
     clamp(e)
   }
-  step(dt, input) {
-    if (this.mode !== 'run') return
-    this.time += dt
-    dec(this, 'shake', dt)
-    dec(this, 'banner', dt)
-    for (const f of this.effects) f.life -= dt
-    this.effects = this.effects.filter((f) => f.life > 0)
-    if (this.rest) {
-      dec(this, 'rest', dt)
-      if (!this.rest) this.begin()
-    }
-    if (this.pending && (this.timer -= dt) <= 0) {
-      const pool = Object.keys(foes).filter((k) => this.wave >= foes[k].first)
-      for (let i = 0; i < r.batch && this.pending; i++, this.pending--) this.spawn(random(pool))
-      this.timer = r.interval
-    }
-    this.player(dt, input)
+  ordnance(dt) {
     for (const q of this.bullets) this.projectile(q, dt)
     this.bullets = this.bullets.filter((q) => q.life > 0)
     for (const z of this.zones) {
@@ -570,6 +558,25 @@ export class Battle {
       }
     }
     this.pets = this.pets.filter((p) => p.life > 0)
+  }
+  step(dt, input) {
+    if (this.mode !== 'run') return
+    this.time += dt
+    dec(this, 'shake', dt)
+    dec(this, 'banner', dt)
+    for (const f of this.effects) f.life -= dt
+    this.effects = this.effects.filter((f) => f.life > 0)
+    if (this.rest) {
+      dec(this, 'rest', dt)
+      if (!this.rest) this.begin()
+    }
+    if (this.pending && (this.timer -= dt) <= 0) {
+      const pool = Object.keys(foes).filter((k) => this.wave >= foes[k].first)
+      for (let i = 0; i < r.batch && this.pending; i++, this.pending--) this.spawn(random(pool))
+      this.timer = r.interval
+    }
+    this.player(dt, input)
+    this.ordnance(dt)
     for (const e of this.enemies) if (e.hp > 0) this.monster(e, dt)
     this.enemies = this.enemies.filter((e) => e.hp > 0)
     if (this.mode === 'over') return

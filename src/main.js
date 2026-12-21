@@ -1,7 +1,11 @@
 import { icon, emblem, sky } from './art.js'
 import { Battle } from './combat.js'
+import { connect } from './online.js'
 import { View } from './view.js'
 const { rules: r, guardians: all, ui: u, foes } = window.GAME_DB
+const { duel } = window.GAME_DB
+const du = duel.ui
+let session
 const $ = (id) => document.getElementById(id)
 const modal = $('modal')
 let selected = 0,
@@ -171,6 +175,17 @@ function settings() {
 }
 function goBack() {
   if (busy) return
+  if (screen === 'queue') {
+    session?.close()
+    session = null
+    duelMenu()
+    return
+  }
+  if (screen === 'concede') {
+    hide()
+    reset()
+    return
+  }
   if (screen === 'pause') {
     hide()
     game.mode = 'run'
@@ -192,6 +207,10 @@ modal.onclick = (e) => {
 }
 function pause() {
   if (!game || !['pause', 'run'].includes(game.mode)) return
+  if (game.duel) {
+    concede()
+    return
+  }
   game.mode = 'pause'
   reset()
   show(
@@ -209,6 +228,8 @@ function pause() {
   button('p-back', lobby)
 }
 function lobby() {
+  session?.close()
+  session = null
   game = null
   reset()
   hide()
@@ -260,54 +281,231 @@ function over() {
   button('retry', start)
   button('return', lobby)
 }
+function duelMenu(code = '') {
+  const g = all[selected]
+  const online = ['http:', 'https:'].includes(location.protocol)
+  const header = `<div class="duel-crest">${emblem(g)}<strong>${g.name}</strong></div>`
+  if (!online) {
+    show(
+      'duel',
+      du.title,
+      header +
+        `<p>${du.offline}</p><p>${du.hint}</p><a class="outline" href="http://localhost:3000/">${du.local}</a>`,
+    )
+    return
+  }
+  show(
+    'duel',
+    du.title,
+    header +
+      `<p>${duel.rules.duration}${du.rules} ${du.fair}</p>
+    <button class="primary" id="quick">${icon('swords')}${du.quick}</button>
+    <h3>${du.private}</h3>
+    <button class="outline" id="host">${du.create}</button>
+    <form id="join"><input id="roomCode" aria-label="${du.placeholder}" placeholder="${du.placeholder}" maxlength="${duel.net.codeSize}" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="outline">${du.join}</button></form>
+    <p id="joinError" role="alert"></p>`,
+  )
+  $('roomCode').value = code
+  button('quick', () => queue('quick'))
+  button('host', () => queue('create'))
+  $('join').onsubmit = (e) => {
+    e.preventDefault()
+    const value = $('roomCode').value.trim().toUpperCase()
+    if (value.length !== duel.net.codeSize || ![...value].every((c) => duel.net.codeAlphabet.includes(c))) {
+      text('joinError', du.invalid)
+      return
+    }
+    queue('join', value)
+  }
+}
+async function queue(kind, code = '') {
+  if (busy) return
+  busy = true
+  try {
+    await prepare()
+    show('queue', du.opening)
+    session = connect(kind, selected, code, sound, {
+      wait(room) {
+        show(
+          'queue',
+          room ? du.waiting : du.search,
+          `<div class="duel-crest">${emblem(all[selected])}</div>` +
+            (room
+              ? `<strong class="room-code">${room}</strong>
+            <div class="invite"><button class="outline" id="copyCode">${du.invite}</button>
+              <button class="outline" id="copyLink">${du.link}</button></div>
+            <input hidden readonly id="copyFallback">`
+              : '') +
+            `<p>${du.waitHint}</p><button id="stop" class="outline">${du.cancel}</button>`,
+        )
+        button('stop', goBack)
+        if (!room) return
+        for (const [id, value] of [
+          ['copyCode', room],
+          ['copyLink', location.href.split('#')[0] + '#duel=' + room],
+        ]) {
+          button(id, async () => {
+            try {
+              await navigator.clipboard.writeText(value)
+              if ($(id)) text(id, du.copied)
+            } catch {
+              const el = $('copyFallback')
+              if (el) {
+                el.hidden = false
+                el.value = value
+                el.select()
+              }
+            }
+          })
+        }
+      },
+      start(battle) {
+        enter(battle)
+      },
+      end(outcome, reason) {
+        session = null
+        game.mode = 'ended'
+        reset()
+        sound(outcome === 'win' ? 'level' : 'end')
+        show(
+          'score',
+          du[outcome],
+          `<h3>${game.g.name} · ${game.rival.g.name}</h3>
+        <p>${du[reason]} · ${Math.ceil(game.p.hp)} / ${Math.ceil(game.rival.hp)}</p>
+        <button class="primary" id="again">${du.again}</button>
+        <button class="outline" id="return">${u.back}</button>`,
+          false,
+        )
+        button('again', () => {
+          lobby()
+          duelMenu()
+        })
+        button('return', lobby)
+      },
+      error(key) {
+        duelError(key)
+      },
+    })
+  } catch (e) {
+    console.error(e)
+    duelError(view ? 'unavailable' : 'error')
+  } finally {
+    busy = false
+  }
+}
+function duelError(key) {
+  lobby()
+  show(
+    'connection',
+    du.title,
+    `<p>${du[key] || du.error}</p><button id="retryDuel" class="outline">${du.retry}</button>`,
+  )
+  button('retryDuel', () => duelMenu())
+}
+function concede() {
+  reset()
+  game.send(input, performance.now(), true)
+  show(
+    'concede',
+    du.quit,
+    `<p>${du.confirm}</p><button id="stay" class="primary">${du.return}</button>
+    <button id="leave" class="outline">${du.quit}</button>`,
+  )
+  button('stay', goBack)
+  button('leave', () => session?.leave())
+}
+function duelHud() {
+  const { p, g, rival, remaining, countdown, latency } = game
+  const seconds = Math.ceil(remaining),
+    clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  const status = (p, attacker) =>
+    p.stun
+      ? du.stun
+      : p.dot
+        ? attacker.id === 'snake'
+          ? du.poison + ' ×' + p.stacks
+          : du.flame
+        : p.slow
+          ? du.slow
+          : ''
+  text('rank', du.self + ' · ' + g.name + '　' + status(p, rival.g))
+  text('wave', clock)
+  text(
+    'enemies',
+    (remaining <= duel.rules.closingTime ? du.shrinking + ' · ' : '') +
+      du.latency +
+      ' ' +
+      (latency || '–') +
+      ' ' +
+      du.unit,
+  )
+  text('rivalName', du.rival + ' · ' + rival.g.name + '　' + status(rival, g))
+  $('rivalHp').style.width = (rival.hp / rival.max) * 100 + '%'
+  text('rivalHealth', Math.ceil(rival.hp) + ' / ' + rival.max)
+  text('banner', countdown ? du.count + '  ' + Math.ceil(countdown) : du.fight)
+  $('banner').style.opacity = countdown ? 1 : Math.max(0, 1 - game.time + duel.rules.countdown)
+}
+
+async function prepare() {
+  if (!view) {
+    show('loading', u.loading, '', false)
+    const instance = new View()
+    await instance.setup($('world'), $('fx'))
+    view = instance
+  }
+}
+function enter(battle) {
+  oldBest = best
+  game = battle
+  $('opponent').hidden = !game.duel
+  $('play').classList.toggle('online', !!game.duel)
+  $('boss').textContent = ''
+  $('pause').title = game.duel ? du.quit : u.pause
+  $('pause').setAttribute('aria-label', $('pause').title)
+  $('pause').innerHTML = icon(game.duel ? 'close' : 'pause')
+  hide()
+  reset()
+  $('lobby').hidden = true
+  $('play').hidden = false
+  $('medal').innerHTML = emblem(game.g)
+  $('actions').innerHTML = [
+    [u.control[2][0], 'dash', u.dash],
+    ...game.g.skills.map(([name, type], i) => [u.keys3[i], type, name]),
+    ['', 'swords', u.touch],
+  ]
+    .map(
+      ([key, type, name], i) =>
+        `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${icon(type)}<span></span><kbd>${key || name}</kbd></button>`,
+    )
+    .join('')
+  for (let [i, el] of [...$('actions').children].entries()) {
+    el.onpointerdown = (e) => {
+      e.preventDefault()
+      el.setPointerCapture(e.pointerId)
+      if (i === 0) input.dash = true
+      else if (i <= u.keys3.length) input.skills.push(i - 1)
+      else {
+        input.fire = true
+        input.tap = true
+        touch = true
+      }
+    }
+    if (i > u.keys3.length)
+      el.onlostpointercapture = () => {
+        input.fire = false
+      }
+  }
+  view.resize()
+  last = performance.now()
+  view.render(game, prefs.motion)
+  hud()
+}
 async function start() {
   if (busy) return
   busy = true
   try {
-    if (!view) {
-      show('loading', u.loading, '', false)
-      const instance = new View()
-      await instance.setup($('world'), $('fx'))
-      view = instance
-    }
-    oldBest = best
-    game = new Battle(selected, sound)
-    hide()
-    reset()
-    $('lobby').hidden = true
-    $('play').hidden = false
-    $('medal').innerHTML = emblem(game.g)
-    $('actions').innerHTML = [
-      [u.control[2][0], 'dash', u.dash],
-      ...game.g.skills.map(([name, type], i) => [u.keys3[i], type, name]),
-      ['', 'swords', u.touch],
-    ]
-      .map(
-        ([key, type, name], i) =>
-          `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${icon(type)}<span></span><kbd>${key || name}</kbd></button>`,
-      )
-      .join('')
-    for (let [i, el] of [...$('actions').children].entries()) {
-      el.onpointerdown = (e) => {
-        e.preventDefault()
-        el.setPointerCapture(e.pointerId)
-        if (i === 0) input.dash = true
-        else if (i <= u.keys3.length) input.skills.push(i - 1)
-        else {
-          input.fire = true
-          input.tap = true
-          touch = true
-        }
-      }
-      if (i > u.keys3.length)
-        el.onlostpointercapture = () => {
-          input.fire = false
-        }
-    }
-    view.resize()
-    last = performance.now()
-    view.render(game, prefs.motion)
-    hud()
+    await prepare()
+    enter(new Battle(selected, sound))
   } catch (err) {
     console.error(err)
     lobby()
@@ -322,30 +520,34 @@ function text(id, value) {
 }
 function hud() {
   const { p, wave, clear, boss, rest, enemies, pending, level, need, xp, kills, g, banner } = game
-  if (best < clear) {
+  if (!game.duel && best < clear) {
     best = clear
     save()
   }
   $('hp').style.width = (p.hp / p.max) * 100 + '%'
-  $('xp').style.width = Math.min(1, xp / need) * 100 + '%'
+  if (game.duel) duelHud()
+  else {
+    $('xp').style.width = Math.min(1, xp / need) * 100 + '%'
+
+    text('rank', g.name + '  ·  ' + u.level + ' ' + level + '　' + u.kills + ' ' + kills)
+    text('wave', u.wave + ' ' + wave)
+    text('enemies', rest ? u.next + ' ' + Math.ceil(rest) : u.left + ' ' + (pending + enemies.length))
+    let king = enemies.find((e) => e.kind === 'boss')
+    if (king) {
+      if (!$('boss').firstChild) $('boss').innerHTML = foes.boss.name + '<div class="bar"><i></i></div>'
+      $('boss').querySelector('i').style.width = (king.hp / king.max) * 100 + '%'
+    } else text('boss', '')
+    text(
+      'banner',
+      rest
+        ? u.wave + ' ' + clear + ' ' + u.victory
+        : banner
+          ? (boss ? u.boss + ' · ' : '') + u.wave + ' ' + wave
+          : '',
+    )
+    $('banner').style.opacity = Math.min(1, rest || banner)
+  }
   text('health', Math.ceil(p.hp) + ' / ' + p.max)
-  text('rank', g.name + '  ·  ' + u.level + ' ' + level + '　' + u.kills + ' ' + kills)
-  text('wave', u.wave + ' ' + wave)
-  text('enemies', rest ? u.next + ' ' + Math.ceil(rest) : u.left + ' ' + (pending + enemies.length))
-  let king = enemies.find((e) => e.kind === 'boss')
-  if (king) {
-    if (!$('boss').firstChild) $('boss').innerHTML = foes.boss.name + '<div class="bar"><i></i></div>'
-    $('boss').querySelector('i').style.width = (king.hp / king.max) * 100 + '%'
-  } else text('boss', '')
-  text(
-    'banner',
-    rest
-      ? u.wave + ' ' + clear + ' ' + u.victory
-      : banner
-        ? (boss ? u.boss + ' · ' : '') + u.wave + ' ' + wave
-        : '',
-  )
-  $('banner').style.opacity = Math.min(1, rest || banner)
   ;[p.dash, ...p.cd].forEach((cd, i) => {
     const v = $('key' + i).querySelector('span'),
       label = cd ? cd.toFixed(1) : ''
@@ -360,14 +562,20 @@ function frame(now) {
       input.z = Number(held.has('KeyS')) - Number(held.has('KeyW'))
     }
     input.aim = mouse && !touch ? view.aim(mouse.x, mouse.y) : null
-    while (dt > 0 && game.mode === 'run') {
-      const step = Math.min(dt, r.maxStep)
-      game.step(step, input)
-      dt -= step
+    if (game.duel) {
+      game.step(dt, input)
       input.skills = []
       input.dash = false
       input.tap = false
-    }
+    } else
+      while (dt > 0 && game.mode === 'run') {
+        const step = Math.min(dt, r.maxStep)
+        game.step(step, input)
+        dt -= step
+        input.skills = []
+        input.dash = false
+        input.tap = false
+      }
     view.render(game, prefs.motion)
     hud()
     if (game.mode === 'up') level()
@@ -406,7 +614,10 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => held.delete(e.code))
 window.addEventListener('blur', () => {
-  if (game?.mode === 'run') pause()
+  if (game?.duel && game.mode === 'run') {
+    reset()
+    game.send(input, performance.now(), true)
+  } else if (game?.mode === 'run') pause()
 })
 window.addEventListener('resize', () => {
   if (view && game) {
@@ -467,6 +678,7 @@ $('tiles').innerHTML = all
       sound('click')
     }),
 )
+button('duel', () => duelMenu(), icon('swords') + du.entry)
 button('start', start, icon('swords') + u.start)
 button('controls', controls, icon('keys') + u.keys)
 button('tree', tree, icon('tree') + u.build)
@@ -480,4 +692,9 @@ button('pause', pause, icon('pause'), u.pause)
 sky()
 drawTools()
 select(0)
+if (location.protocol !== 'file:' && location.hash.startsWith('#duel=')) {
+  const code = location.hash.slice('#duel='.length, '#duel='.length + duel.net.codeSize)
+  history.replaceState(null, '', location.pathname + location.search)
+  duelMenu(code)
+}
 requestAnimationFrame(frame)

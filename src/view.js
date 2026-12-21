@@ -16,7 +16,11 @@ import {
   CircleGeometry,
   PointLight,
 } from 'three'
-const { rules: r, guardians } = window.GAME_DB
+const {
+  rules: r,
+  guardians,
+  duel: { rules: duel, ui: labels },
+} = window.GAME_DB
 const tau = Math.PI * 2
 const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.77, metalness: 0.17 })
 const shade = new MeshBasicMaterial({ color: r.shadow, transparent: true, opacity: 0.55, depthWrite: false })
@@ -144,6 +148,11 @@ export class View {
     this.overlay.height = this.h * this.dpr
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     this.scale = Math.min(this.w / (this.w < this.h ? r.cameraHeight : r.cameraWidth), this.h / r.cameraHeight)
+    this.normalScale = this.scale
+    this.projection(this.scale)
+  }
+  projection(scale) {
+    this.scale = scale
     const cam = this.cam
     cam.right = this.w / this.scale / 2
     cam.left = -cam.right
@@ -230,11 +239,38 @@ export class View {
     )
     actor.mat.emissiveIntensity = p.flash ? 0.85 : p.wind ? 0.66 : 0.28
   }
+  spirit(key, p, g, t, side) {
+    const spirit = this.attach(key, g.id, true)
+    const cast = p.cast / r.spiritTime
+    spirit.position.set(
+      p.x - side * r.spiritOffset * 0.67,
+      p.cast ? 1.3 : 1 + 0.14 * Math.sin(t * 3),
+      p.z - side * r.spiritOffset * 0.78,
+    )
+    spirit.rotation.y = Math.PI + p.a
+    spirit.scale.setScalar(r.spiritScale + cast * r.spiritGlow)
+    spirit.mat.opacity = r.spiritAlpha + cast * (1 - r.spiritAlpha)
+    if (spirit.tail) spirit.tail.rotation.y = 0.21 * Math.sin(t * 4)
+    if (spirit.wingL) {
+      spirit.wingL.rotation.z = Math.sin(t * 6) * 0.36
+      spirit.wingR.rotation.z = -spirit.wingL.rotation.z
+    }
+  }
   render(game, motion) {
     const { p, g, time: t } = game
     this.g = g
     this.cx = p.x * r.follow
     this.cz = p.z * r.follow
+    if (game.rival) {
+      this.cx = (p.x + game.rival.x) / 2
+      this.cz = (p.z + game.rival.z) / 2
+      const scale = Math.min(
+        this.normalScale,
+        this.w / (Math.abs(p.x - game.rival.x) + duel.cameraPadding),
+        this.h / (Math.abs(p.z - game.rival.z) * Math.sin(r.tilt) + duel.cameraPadding),
+      )
+      if (scale !== this.scale) this.projection(scale)
+    }
     if (game.shake && motion) {
       this.cx += (Math.random() - 0.5) * game.shake * 2
       this.cz += (Math.random() - 0.5) * game.shake * 2
@@ -245,23 +281,19 @@ export class View {
     this.light.color.set(g.color)
     for (const obj of this.tracked.values()) obj.alive = false
     this.animate(p, 'hero', p, r.heroScale, t, p.run)
-    const spirit = this.attach(game, g.id, true)
-    const cast = p.cast / r.spiritTime
-    spirit.position.set(
-      p.x - r.spiritOffset * 0.67,
-      p.cast ? 1.3 : 1 + 0.14 * Math.sin(t * 3),
-      p.z - r.spiritOffset * 0.78,
-    )
-    spirit.rotation.y = Math.PI + p.a
-    spirit.scale.setScalar(r.spiritScale + cast * r.spiritGlow)
-    spirit.mat.opacity = r.spiritAlpha + cast * (1 - r.spiritAlpha)
-    if (spirit.tail) spirit.tail.rotation.y = 0.21 * Math.sin(t * 4)
-    if (spirit.wingL) {
-      spirit.wingL.rotation.z = Math.sin(t * 6) * 0.36
-      spirit.wingR.rotation.z = -spirit.wingL.rotation.z
+    this.spirit(game, p, g, t, 1)
+    if (game.rival) {
+      const rival = game.rival
+      this.g = rival.g
+      this.animate(rival, 'hero', rival, r.heroScale, t, rival.run)
+      this.spirit(game.rivalKey, rival, rival.g, t, -1)
+      this.g = g
     }
     for (const e of game.enemies) if (!e.spawn) this.animate(e, e.kind, e, e.size, t, e.wind || e.stun ? 0 : t)
-    for (const w of game.pets) this.animate(w, 'wolf', w, r.wolfSize, t, t)
+    for (const w of game.pets) {
+      this.animate(w, 'wolf', w, r.wolfSize, t, t)
+      if (w.hostile) this.tracked.get(w).mat.emissive.set(duel.tint)
+    }
     for (const [key, obj] of this.tracked)
       if (!obj.alive) {
         this.scene.remove(obj)
@@ -342,10 +374,25 @@ export class View {
     ellipse(p, 0.87, c, 0.99, 2.2, 0, p.a, 2.6)
     ellipse(p, 1.07, r.heroColor, 0.99, 4, 0, p.a, 0.18)
     if (p.immune) ellipse(p, 1.21, r.heroColor, 0.74, 1.5, 0.07)
+    if (game.rival) {
+      const rival = game.rival
+      const [x, y] = this.project(rival, 3.5)
+      ellipse({ x: 0, z: 0 }, game.radius, game.remaining <= duel.closingTime ? duel.tint : duel.boundary, 0.95, 3)
+      ellipse(rival, 1.02, duel.tint, 1, 3, 0.14)
+      if (rival.immune) ellipse(rival, 1.21, r.heroColor, 0.86, 2, 0.09)
+      label(x, y, labels.rival, duel.tint, 13)
+      const width = s * 1.8
+      ctx.fillStyle = r.shadow
+      ctx.fillRect(x - width / 2 - 1, y + 4, width + 2, 6)
+      ctx.fillStyle = duel.tint
+      ctx.fillRect(x - width / 2, y + 5, (width * rival.hp) / rival.max, 4)
+      for (const pet of game.pets) ellipse(pet, 0.58, pet.hostile ? duel.tint : c)
+    }
     for (const z of game.zones) {
-      ellipse(z, z.rad, c, 0.86, 2, 0.14)
+      const zoneColor = z.hostile ? duel.tint : c
+      ellipse(z, z.rad, zoneColor, 0.86, 2, 0.14)
       for (let j = 0; j < 4; j++)
-        ellipse(z, z.rad * (0.74 + 0.22 * Math.sin(t * 4 + j)), c, 0.73, 2, 0, t * 3 + j * 1.57, 0.54)
+        ellipse(z, z.rad * (0.74 + 0.22 * Math.sin(t * 4 + j)), zoneColor, 0.73, 2, 0, t * 3 + j * 1.57, 0.54)
     }
     for (const e of game.enemies) {
       if (e.spawn) {
@@ -408,7 +455,7 @@ export class View {
       if (f.kind === 'ring') ellipse(f, f.rad * (1 - a * a), f.color, a, 1 + a * 5, a * 0.17)
       if (f.kind === 'claws') {
         // Draw in the same ground-plane frame as touchesClaws, including its foreshortening.
-        const { offsets, radius, height, core } = game.g.claws
+        const { offsets, radius, height, core } = f.claws || game.g.claws
         ctx.save()
         ctx.translate(...this.project(f, height))
         ctx.scale(s, s * Math.sin(r.tilt))

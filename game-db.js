@@ -50,6 +50,39 @@ window.GAME_DB = {
     "on": "켜짐",
     "off": "꺼짐"
   },
+  "duel": {
+    "rules": {
+      "duration": 90, "countdown": 3, "startDistance": 5.3, "cameraPadding": 9, "radius": 12,
+      "closingTime": 30, "minRadius": 4, "hpScale": 6, "bodyRadius": 0.56,
+      "stunLimit": 0.38, "slowRatio": 0.77, "walkAssist": 1.08,
+      "tint": "#ff5266", "boundary": "#e7ba68"
+    },
+    "net": {
+      "tick": 60, "snapshot": 20, "input": 30, "maxCatchUp": 4,
+      "heartbeatMs": 4000, "inputTimeoutMs": 550, "refreshMs": 180, "pingMs": 1500,
+      "connectMs": 8000, "matchMs": 180000, "deadlineMs": 10000,
+      "maxBytes": 512, "queueBytes": 8192, "maxRate": 100, "maxClients": 256,
+      "maxAim": 80, "precision": 1000, "codeSize": 6, "codeAlphabet": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+      "smoothing": 22, "snapDistance": 3, "predictionMs": 130, "maxHistory": 24
+    },
+    "ui": {
+      "title":"1 대 1 결투", "entry":"대인전", "quick":"빠른 매칭", "create":"초대 방 만들기", "join":"참가",
+      "private":"친구와 대전", "placeholder":"초대 코드", "invite":"초대 코드 복사", "link":"초대 링크 복사", "copied":"복사 완료",
+      "search":"상대를 찾는 중", "waiting":"친구를 기다리는 중", "opening":"서버 연결 중", "cancel":"취소",
+      "rules":"초 동안 결투합니다. 상대를 쓰러뜨리거나 종료 시 남은 생명력 비율이 높으면 승리합니다.",
+      "fair":"축복 없이 시작하며 마지막에는 전투 구역이 좁아집니다.",
+      "offline":"대인전은 게임 서버에서 이용할 수 있습니다. 서버 주소로 게임을 열어 주세요.",
+      "local":"로컬 서버 열기", "hint":"저장소에서 npm ci 후 npm start로 서버를 시작하세요.",
+      "invalid":"초대 코드를 확인해 주세요.", "missing":"방을 찾을 수 없거나 이미 대전 중입니다.",
+      "timeout":"대기 시간이 지났습니다. 다시 매칭해 주세요.", "unavailable":"대전 서버에 연결할 수 없습니다.",
+      "lost":"서버 연결이 끊겼습니다.", "error":"대전을 시작할 수 없습니다.", "again":"다시 매칭",
+      "count":"결투 준비", "fight":"결투 시작", "self":"나", "rival":"상대", "win":"승리", "loss":"패배", "draw":"무승부",
+      "knockout":"생명력 소진", "time":"시간 종료", "left":"상대 연결 종료", "forfeit":"기권", "quit":"기권하기",
+      "confirm":"대전 중에는 시간이 멈추지 않습니다. 기권하면 패배합니다.", "return":"전투로 돌아가기",
+      "latency":"지연", "unit":"ms", "retry":"대전 메뉴", "slow":"둔화", "stun":"기절", "poison":"맹독", "flame":"화상",
+      "shrinking":"구역 축소 중", "waitHint":"상대가 접속하면 자동으로 결투가 시작됩니다."
+    }
+  },
   "rules": {
     "arena": 22.4,
     "floorRadius": 15.55,

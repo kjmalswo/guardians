@@ -1,0 +1,135 @@
+import { Battle } from '../src/combat.js'
+import { bound, emptyInput, packPlayer, quantize as q, safeRadius, walkSpeed } from '../src/duel.js'
+const {
+  rules: r,
+  duel: { rules: d, net },
+} = window.GAME_DB
+
+// Reuse every guardian's actual attack, dash, status, projectile and summon logic.
+class Fighter extends Battle {
+  begin() {} // No waves or XP in the arena.
+  constructor(choice, side) {
+    super(choice, () => {})
+    const sign = side === 0 ? 1 : -1
+    Object.assign(this.p, {
+      x: -sign * d.startDistance,
+      a: (sign * Math.PI) / 2,
+      hp: this.g.hp * d.hpScale,
+      max: this.g.hp * d.hpScale,
+      stun: 0,
+      slow: 0,
+    })
+    this.seq = 0
+    this.input = emptyInput()
+    this.hits = []
+    this.uid = 0
+    // A stable collision object preserves per-projectile and dash hit sets.
+    this.target = { duelist: true, radius: d.bodyRadius, stacks: 0, dotTimer: r.dotTick }
+    this.enemies = [this.target]
+  }
+  get speed() {
+    return walkSpeed(this.g, this.p.slow)
+  }
+  control(i) {
+    if (i.seq <= this.seq) return
+    this.seq = i.seq
+    i.tap ||= this.input.tap
+    i.dash ||= this.input.dash
+    if (this.input.skills.length) i.skills = [...new Set([...this.input.skills, ...i.skills])]
+    this.input = i
+    this.age = 0
+  }
+  hit(...args) {
+    this.hits.push(args)
+  }
+  advance(dt, opponent) {
+    const e = this.target
+    Object.assign(e, { x: opponent.x, z: opponent.z, hp: opponent.hp })
+    this.status(e, dt)
+    this.age = (this.age || 0) + dt
+    if (this.age > net.inputTimeoutMs / 1000) this.input = emptyInput()
+    this.player(dt, this.p.stun ? emptyInput() : this.input)
+    this.input.tap = this.input.dash = false
+    this.input.skills = []
+    this.ordnance(dt)
+  }
+  resolve(opponent, initial) {
+    const e = this.target
+    // Resolve after BOTH moves. Same-tick dodges and lethal trades are symmetric.
+    if (!opponent.immune) {
+      for (const args of this.hits) super.hit(...args)
+      opponent.hp = Math.max(0, opponent.hp - (initial.hp - e.hp))
+      opponent.x += e.x - initial.x
+      opponent.z += e.z - initial.z
+    }
+    this.hits.length = 0
+    e.stun = Math.min(d.stunLimit, e.stun || 0)
+    for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks']) opponent[k] = e[k] || 0
+  }
+  packet() {
+    const xy = (o) => [(o.uid ??= ++this.uid), q(o.x), q(o.z)]
+    const effects = this.effects
+      .splice(0)
+      .map((f) => [
+        f.kind,
+        q(f.x),
+        q(f.z),
+        f.color,
+        q(f.rad),
+        q(f.life),
+        q(f.a || 0),
+        f.arc || 0,
+        f.text || 0,
+        f.crit ? 1 : 0,
+        f.end ? [q(f.end.x), q(f.end.z)] : null,
+      ])
+    return [
+      this.seq,
+      packPlayer(this.p),
+      this.bullets.map((b) => [...xy(b), q(b.a), b.el]),
+      this.zones.map((z) => [...xy(z), q(z.rad)]),
+      this.pets.map((w) => [...xy(w), q(w.a)]),
+      effects,
+    ]
+  }
+}
+export class Match {
+  constructor(choices) {
+    this.players = choices.map((k, i) => new Fighter(k, i))
+    this.tick = -Math.round(d.countdown * net.tick)
+    this.time = d.duration
+    this.radius = d.radius
+  }
+  step() {
+    this.tick++
+    if (this.tick <= 0) return
+    const dt = 1 / net.tick
+    this.time = Math.max(0, d.duration - this.tick * dt)
+    this.radius = safeRadius(this.time)
+    const prior = this.players.map(({ p }) => ({ x: p.x, z: p.z, hp: p.hp }))
+    this.players.forEach((f, i) => f.advance(dt, prior[1 - i]))
+    this.players.forEach((f, i) => f.resolve(this.players[1 - i].p, prior[1 - i]))
+    const [a, b] = this.players.map(({ p }) => p)
+    const dx = a.x - b.x,
+      dz = a.z - b.z,
+      dist = Math.hypot(dx, dz)
+    if (dist < d.bodyRadius * 2 && !a.charge && !b.charge) {
+      const gap = d.bodyRadius - dist / 2
+      const x = dist ? dx / dist : -1,
+        z = dist ? dz / dist : 0
+      a.x += x * gap
+      a.z += z * gap
+      b.x -= x * gap
+      b.z -= z * gap
+    }
+    bound(a, this.radius)
+    bound(b, this.radius)
+    if (!a.hp || !b.hp || !this.time) {
+      const delta = a.hp / a.max - b.hp / b.max
+      return [delta === 0 ? -1 : delta > 0 ? 0 : 1, this.time ? 'knockout' : 'time']
+    }
+  }
+  snapshot() {
+    return ['state', this.tick, ...this.players.map((f) => f.packet())]
+  }
+}
