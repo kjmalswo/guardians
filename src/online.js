@@ -12,19 +12,19 @@ function interpolate(dest, a, b, t) {
 // Start movement once per input edge, including during replay of unacknowledged commands.
 // Collisions, immunity, damage and cooldowns still come from the authoritative snapshot.
 function startMove(p, i) {
-  if (p.stun || p.charge) return
+  if (p.stun || p.carried || p.charge) return
   if (i.dash && !p.dash) {
     p.direction = i.x || i.z ? Math.atan2(i.x, i.z) : i.angle
     p.charge = r.dashTime
     p.velocity = r.dashSpeed
-  } else if (i.bolt && !p.cd[0]) {
+  } else if (i.chargeSkill != null && !p.cd[i.chargeSkill]) {
     p.direction = i.angle
     p.charge = r.chargeTime
-    p.velocity = p.g.skills[0][5] / r.chargeTime
+    p.velocity = p.g.skills[i.chargeSkill][5] / r.chargeTime
   }
 }
 function predict(p, dt, i, radius) {
-  if (p.stun || dt <= 0) return
+  if (p.stun || p.carried || dt <= 0) return
   if (p.charge) {
     const part = Math.min(p.charge, dt)
     p.x += Math.sin(p.direction) * part * p.velocity
@@ -34,7 +34,7 @@ function predict(p, dt, i, radius) {
   }
   const mag = Math.hypot(i.x, i.z)
   if (mag) {
-    const dist = (walkSpeed(p.g, p.slow) * dt) / mag
+    const dist = (walkSpeed(p.g, p.slow, p.gallop) * dt) / mag
     p.x += i.x * dist
     p.z += i.z * dist
   }
@@ -68,6 +68,14 @@ export class OnlineBattle {
       other = packet[3 - this.side]
     const p = unpackPlayer(own[1], this.choices[this.side])
     const rival = unpackPlayer(other[1], this.choices[1 - this.side])
+    for (const [avatar, extra] of [
+      [p, own[8]],
+      [rival, other[8]],
+    ]) {
+      ;[avatar.web, avatar.dawn, avatar.gallop, avatar.carried, avatar.bound, avatar.shrouded] = extra ?? [
+        0, 0, 0, 0, 0, 0,
+      ]
+    }
     const prev = this.received
     this.received = now
     this.countdown = Math.max(0, -tick / net.tick)
@@ -196,7 +204,7 @@ export class OnlineBattle {
       fire: i.fire,
       at: now,
       dash: i.dash,
-      bolt: i.skills.includes(0) && p.g.skills[0][1] === 'bolt',
+      chargeSkill: i.skills.find((k) => ['bolt', 'gallop'].includes(p.g.skills[k][1])),
       angle: Math.atan2(aim.x - p.x, aim.z - p.z),
     }
     startMove(p, this.sent)

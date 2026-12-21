@@ -60,7 +60,71 @@ class Spell(Rig):
             self('plume',colors[i%3],p+v*r*.47+[0,r*.63,0],
                  p+v*r*.76-[0,r*(2.67+i%3*.6),0],r*.34,r*.28,v)
 
+def silk_and_starlight():
+    lilac,amethyst,pearl,gold='bb8aff','6739dd','fff4ff','ffca51'
+    ruby,rose,silk,plum='bd1f5a','ff74ae','ffdce9','502079'
+    m=Spell()
+    for sign in (-1,1):
+        m('shard',lilac,(sign,0,0),(0,1,.02),.086,.054)
+        m('blade',pearl,(sign*.75,0,.04),(0,1,.09),.038,.03)
+    m('shard',gold,(0,0,0),(0,1,0),.26,.13)
+    m('shard',pearl,(0,0,.09),(0,1,.07),.083,.08)
+    yield 'horn',m
+    m=Spell()
+    for a in copies(6):
+        m('blade',lilac,point(a,.12),point(a,.99,.27),.09,.07)
+        for side in [-1,1]:
+            m('shard',pearl,point(a,.49,.12),point(a+side*.34,.76,.2),.04)
+    m.halo(amethyst,.72)
+    m.orb(gold,(0,0,.14),.17)
+    yield 'moonfrost',m
+    m=Spell()
+    for sign in [-1,1]:
+        for i,c in enumerate([amethyst,lilac,pearl]):
+            m('plume',c,(sign*(.85-.24*i),-.98,.32-i*.08),(sign*.07,.98-.35*i,.04),.112,.095)
+    m('gem',gold,(0,-.63,0),(0,.92,.12),.17)
+    yield 'gallop',m
+    m=Spell()
+    for i,a in enumerate(copies(8)):
+        m('plume',lilac if i%2 else pearl,point(a,.8,-.29),point(a+.29,.95,.65 if i%2 else 1),.138,.094)
+        m('gem',gold,point(a,.99,.04),point(a,.99,.41),.083)
+    m.halo(gold,1);m.halo(lilac,.93,.32)
+    m('blade',pearl,(0,-.73,.12),(0,.73,.12),.19)
+    m('blade',pearl,(-.73,0,.12),(.73,0,.12),.19)
+    yield 'sanctuary',m
+    m=Spell()
+    for i,c in enumerate([plum,rose,silk]):
+        m('shard',c,((i-1)*.18,-1.23,0),(0,.39,.06),.06)
+    m.orb(rose,(0,.21,.02),.17)
+    m.orb(silk,(0,.25,.11),.12)
+    yield 'silk',m
+    for kind,n,rings in [('snare',8,3),('loom',8,2),('eclipseWeb',8,2)]:
+        m=Spell()
+        for i,a in enumerate(copies(n)):
+            tip=.55 if kind=='snare' else .13
+            m('blade',rose,point(a,0,.02),point(a,1,tip),.027,.021)
+            for k in range(1,rings+1):
+                radius=.92*k/rings
+                h=tip*radius
+                m('blade',silk if k==rings else ruby,point(a,radius,h),point(a+tau/n,radius,h),.027,.022)
+            if kind=='eclipseWeb':
+                m('claw',ruby,point(a,1,.09),point(a+.41,.48,1.06),.14,.12)
+                m('shard',rose,point(a,.98,.13),point(a+.41,.48,1.09),.05)
+            if kind=='loom':m.orb(rose,point(a,.91,tip),.078)
+        m.orb(gold if kind=='eclipseWeb' else silk,(0,0,.07),.12)
+        yield kind,m
+    m=Spell()
+    for i in range(6):
+        m.halo(silk if i%2 else rose,1.18,.11*i,(-1)**i*(.43+.12*i))
+    yield 'cocoon',m
+    m=Spell()
+    for a in copies(4):
+        m('gem',rose,point(a,.05),point(a,.75,.24),.19)
+    m.orb(gold,(0,0,.29),.23)
+    yield 'webMark',m
+
 def build():
+    yield from silk_and_starlight()
     m=Spell();m.comet(FIRE,np.array([0,.24,0]),.33);yield 'ember',m
     m=Spell()
     for i in range(-3,4):

@@ -4,8 +4,8 @@
 
 ## 수호신 등록
 
-1. [guardian.json](guardian.json)을 복사해 `guardians` 배열 **맨 끝**에 붙입니다. 예시 금오는 여우의 전투 방식과 매의 모델을 사용합니다. 현재 여섯 수호신의 배열 순서는 대전에서, 각 수호신의 고유 `id`와 축복 순서는 저장 복원에서 사용하므로 유지하세요.
-2. `id`에는 중복 없는 영문 소문자 이름을 씁니다. `name`, `type`, `style`, `desc`, `color`, `dark`를 채우고 `crest.box`에 SVG viewBox, `crest.fill`에 색상, `glyph`에 path의 d 값을 넣습니다. 타이틀, 전투 HUD, R 연출이 문장을 공유합니다.
+1. [guardian.json](guardian.json)을 복사해 `guardians` 배열 **맨 끝**에 붙입니다. 예시 금오는 여우의 전투 방식과 매의 모델을 사용합니다. 기존 수호신의 배열 순서는 대전에서, 각 수호신의 고유 `id`와 축복 순서는 저장 복원에서 사용하므로 유지하세요.
+2. `id`에는 중복 없는 영문 소문자 이름을 씁니다. `name`, `type`, `style`, `desc`, `color`, `dark`를 채우고 `crest.box`에 SVG viewBox, `crest.fill`에 색상, `glyph`에 path의 d 값을 넣습니다. 금빛 눈이나 뿔처럼 색이 다른 부분은 `crest.accent`에 별도 경로를, `crest.accentFill`에 색상을 넣습니다. 타이틀, 전투 HUD, R 연출이 문장을 공유합니다.
 3. `kit`은 전투 규칙, `model`은 모델 키입니다. 생략하면 각각 `id`를 사용합니다. 기존 전투 방식을 재사용할 때는 해당 수호신의 기본 공격, `tech`, `skills`, `tree`, 선택 속성(근접 공격의 `reach`, `claws` 등)을 한 세트로 복사합니다. 전용 궁극기 소리는 `rules.audio.crest.layers[id]`에 추가합니다. 생략하면 `kit`의 소리를 사용합니다.
 4. `skills`는 Shift, E, R 순서로 [이름, 효과 키, 설명, 재사용 시간(초), 기술별 수치…]를 작성합니다. `branches`도 같은 순서입니다. `tree`는 각 계열 5개씩 총 15개로 [이름, 설명, 효과 키, 기본 수치]를 채웁니다. 중첩 한계가 필요한 비율은 `stackLimits`에 등록합니다. 새 동작과 효과 키를 만들 때는 `src/skills.js`, `src/combat.js`, `src/magic.js`, `src/art.js`와 대전 예측 코드 `src/online.js`에도 구현이 필요합니다.
 5. `bodyScale`은 기본값 1에서 시작합니다. 같은 카메라 각도와 거리에서 여우의 어깨부터 골반까지 보이는 크기에 맞추고, 날개 끝과 꼬리는 제외합니다. 몸을 감는 형태는 감긴 몸통의 너비도 고려합니다. 일반 전투와 대전의 크기 및 LOD에 함께 적용됩니다.

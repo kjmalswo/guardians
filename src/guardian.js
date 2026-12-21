@@ -68,6 +68,31 @@ const vertexShader = `
       n.xy=roll*n.xy;
       p.z+=wing*abs(p.x)*(.14*cos(phase-.6)-.17*effort);
       p.y+=.014*breathe*(1.-wing);
+    #elif defined(SPIDER)
+      float leg=smoothstep(.25,.5,abs(p.x));
+      float gait=stride+side*1.57+6.5*p.z;
+      float stepSize=.025+.105*effort;
+      p.z+=leg*stepSize*cos(gait);
+      p.y+=leg*stepSize*max(0.,sin(gait));
+      p.x+=leg*stepSize*side*.31*sin(gait);
+      p.y+=smoothstep(.05,.6,-p.z)*.036*breathe;
+      p.z+=smoothstep(.28,.56,p.z)*.074*pulse;
+    #elif defined(UNICORN)
+      float front=smoothstep(-.1,.24,p.z);
+      float gait=stride+3.14159*step(-.105,p.x);
+      float legs=(1.-smoothstep(-.51,-.09,p.y))*(1.-smoothstep(.17,.27,p.x));
+      vec2 joint=vec2(-.08,mix(-.58,.38,front));
+      mat2 swing=turn(legs*(.07+.54*effort)*sin(gait)*mix(-1.,1.,front));
+      p.yz=swing*(p.yz-joint)+joint;
+      n.yz=swing*n.yz;
+      p.y+=legs*.105*effort*max(0.,cos(gait)*mix(-1.,1.,front));
+      float locks=smoothstep(.57,.91,-p.z)*smoothstep(.13,.32,p.x);
+      p.x+=locks*.085*sin(phase+p.y*3.);
+      float neck=smoothstep(.12,.48,p.y)*smoothstep(.11,.49,p.z);
+      mat2 nod=turn(neck*(.041*breathe+.29*pulse));
+      p.yz=nod*(p.yz-vec2(.14,.39))+vec2(.14,.39);
+      n.yz=nod*n.yz;
+      p.x+=.036*breathe*smoothstep(.2,.51,-p.x);
     #elif defined(SNAKE)
       float neck=smoothstep(-.54,.68,p.y);
       float sway=sin(phase*.54-p.y*1.8);

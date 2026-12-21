@@ -15,7 +15,7 @@ const paths = {
 export const icon = (type) =>
   `<svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[type]}"/></svg>`
 export function emblem({ crest, glyph }) {
-  return `<svg viewBox="${crest.box}" aria-hidden="true"><path fill-rule="evenodd" fill="${crest.fill}" d="${glyph}"/></svg>`
+  return `<svg viewBox="${crest.box}" aria-hidden="true"><path fill-rule="evenodd" fill="${crest.fill}" d="${glyph}"/>${crest.accent ? `<path fill="${crest.accentFill}" d="${crest.accent}"/>` : ''}</svg>`
 }
 const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
 const diamond = (height, width) => `M0 -${height} L${width} 0 0 ${height} -${width} 0Z`

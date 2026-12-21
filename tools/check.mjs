@@ -46,7 +46,8 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
       game.owned.push(j)
     }
     game.enemies = [{ hp: 1000, x: 0, z: -2, radius: 0.5, stacks: 0 }]
-    for (const j of [1, 2, 0]) {
+    // Resolve E before R for marked targets, but leave a movement lock until last.
+    for (const j of g.skills[1][1] === 'gallop' ? [0, 2, 1] : [1, 2, 0]) {
       game.cast(j, { x: 0, z: -5 })
       assert.equal(game.p.cd[j], g.skills[j][3])
     }
@@ -160,7 +161,14 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
   for (const fight of [fox, cat, wolf, hawk, snake, dragon, online]) pass.draw(fight)
   for (const batch of pass.batches.values()) assert(batch.instanceMatrix.array.every(Number.isFinite))
 
-  for (const key of ['hero', 'floor', 'bay', 'brazier', ...Object.keys(foes), ...new Set(guardians.map((g) => g.model ?? g.id))]) {
+  for (const key of [
+    'hero',
+    'floor',
+    'bay',
+    'brazier',
+    ...Object.keys(foes),
+    ...new Set(guardians.map((g) => g.model ?? g.id)),
+  ]) {
     const parts = await decode(key)
     assert(parts.some(([name]) => name === 'body'))
     if (SCULTA_MODELS[key].rig) {

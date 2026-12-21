@@ -28,7 +28,7 @@ class Fighter extends Battle {
     this.enemies = [this.target]
   }
   get speed() {
-    return walkSpeed(this.g, this.p.slow)
+    return walkSpeed(this.g, this.p.slow, this.p.gallop)
   }
   control(i) {
     if (i.seq <= this.seq) return
@@ -56,23 +56,28 @@ class Fighter extends Battle {
     this.status(e, dt)
     this.age = (this.age || 0) + dt
     if (this.age > net.inputTimeoutMs / 1000) this.input = emptyInput()
-    this.player(dt, this.p.stun ? emptyInput() : this.input)
+    this.player(dt, this.p.stun || this.p.carried ? emptyInput() : this.input)
     this.input.tap = this.input.dash = false
     this.input.skills = []
     this.ordnance(dt)
   }
-  resolve(opponent, initial) {
+  resolve(opponent, initial, mitigation) {
     const e = this.target
     // Resolve after BOTH moves. Same-tick dodges and lethal trades are symmetric.
     if (!opponent.immune) {
       for (const args of this.hits) super.hit(...args)
-      opponent.hp = Math.max(0, opponent.hp - (initial.hp - e.hp))
+      opponent.hp = Math.max(0, opponent.hp - (initial.hp - e.hp) * (1 - mitigation))
       opponent.x += e.x - initial.x
       opponent.z += e.z - initial.z
     }
     this.hits.length = 0
-    e.stun = Math.min(d.stunLimit, e.stun || 0)
-    for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks', 'brand', 'sear']) opponent[k] = e[k] || 0
+    if (this.id !== 'spider') e.stun = Math.min(d.stunLimit, e.stun || 0)
+    opponent.carried = !!e.net
+    if (e.net || (this.id === 'spider' && e.stun)) opponent.charge = 0
+    opponent.bound = !!e.bind
+    opponent.shrouded = !!e.shroud
+    for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks', 'brand', 'sear', 'web', 'chill'])
+      opponent[k] = e[k] || 0
   }
   packet() {
     const xy = (o) => [(o.uid ??= ++this.uid), q(o.x), q(o.z)]
@@ -108,6 +113,19 @@ class Fighter extends Battle {
           ]
         : null,
       this.noticeTime ? this.notice : null,
+      // Keep the original cooldown layout and omit idle aura data.
+      ...(this.p.web || this.p.dawn || this.p.gallop || this.p.carried || this.p.shrouded || this.p.bound
+        ? [
+            [
+              q(this.p.web || 0),
+              q(this.p.dawn || 0),
+              q(this.p.gallop || 0),
+              +this.p.carried,
+              +this.p.bound,
+              +this.p.shrouded,
+            ],
+          ]
+        : []),
     ]
   }
 }
@@ -125,8 +143,11 @@ export class Match {
     this.time = Math.max(0, d.duration - this.tick * dt)
     this.radius = safeRadius(this.time)
     const prior = this.players.map(({ p }) => ({ x: p.x, z: p.z, hp: p.hp }))
-    this.players.forEach((f, i) => f.advance(dt, prior[1 - i]))
-    this.players.forEach((f, i) => f.resolve(this.players[1 - i].p, prior[1 - i]))
+    this.players.forEach((f, i) => {
+      f.wall = this.radius
+      f.advance(dt, prior[1 - i])
+    })
+    this.players.forEach((f, i) => f.resolve(this.players[1 - i].p, prior[1 - i], this.players[1 - i].mitigation))
     const [a, b] = this.players.map(({ p }) => p)
     const dx = a.x - b.x,
       dz = a.z - b.z,

@@ -49,6 +49,10 @@ export function castSkill(game, i, aim) {
     notify(game, ui.noTarget)
     return false
   }
+  if (type === 'eclipseWeb' && !enemies.some((e) => e.web)) {
+    notify(game, ui.noWeb)
+    return false
+  }
   if (type === 'packMoon' && !game.pets.length) {
     notify(game, ui.noPack)
     return false
@@ -60,6 +64,29 @@ export function castSkill(game, i, aim) {
   const pulse = (size = radius) => game.fx(type, p, g.color, size, r.spellDuration, { a: p.a })
   const action = { type, power, radius, time, mod, origin, elapsed: 0 }
   switch (type) {
+    case 'moonfrost':
+      p.dawn = time + (b.dawnTime || 0)
+      pulse()
+      break
+    case 'sanctuary':
+      game.heal(p.max * power)
+      p.boost = time + (b.extend || 0)
+      pulse()
+      break
+    case 'snare':
+      game.shoot(p.a, power, type, { skin: type, radius: tech.netRadius, life: range / r.shotSpeed, pierce: 0 })
+      break
+    case 'loom':
+      for (const e of inRange) game.hit(e, power, type)
+      pulse()
+      break
+    case 'eclipseWeb':
+      for (const e of enemies)
+        if (e.web) {
+          game.hit(e, power, type)
+          game.fx(type, e, g.color, e.radius + range, r.spellDuration)
+        }
+      break
     case 'fanFire': {
       const count = mod + (b.fans || 0),
         seen = new Set()
@@ -78,6 +105,7 @@ export function castSkill(game, i, aim) {
       p.boost = time + (b.extend || 0)
       pulse(r.clawSpan)
       break
+    case 'gallop':
     case 'bolt':
       p.charge = r.chargeTime
       p.velocity = (range * (1 + (b.stride || 0))) / r.chargeTime
@@ -207,6 +235,11 @@ export function stepSpirit(game, dt) {
   const m = game.motion
   if (!m) {
     p.spirit = null
+    if (p.swing && g.tech?.lunge) {
+      const f = Math.sin((Math.PI * p.swing) / r.weaponLife)
+      const tip = offset(p, p.a, g.tech.lunge)
+      p.spirit = { ...face(mix(spiritHome(p), tip, f), p.a), moving: true, orbit: 0 }
+    }
     return
   }
   const home = spiritHome(p),
@@ -222,6 +255,9 @@ export function stepSpirit(game, dt) {
     const q = m.destination || offset(p, m.origin.a, r.spiritOffset)
     pose = face(mix(home, q, Math.sin(f * Math.PI)), m.origin.a)
     done = f >= 1
+  } else if (m.type === 'gallop') {
+    pose = face(offset(p, m.origin.a, g.tech.width), m.origin.a)
+    done = !p.charge
   } else if (m.type === 'bolt') {
     pose = face(p, m.origin.a)
     done = !p.charge

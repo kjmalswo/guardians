@@ -21,6 +21,7 @@ if (output) mkdirSync(output, { recursive: true })
 const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)
 const compress = (a) => gzipSync(a, { level: 9 }).toString('base64')
 const halos = {
+  unicorn: [-0.106, 0.57, 0.525, 0.29],
   fox: [-0.16, 0.436, 0.65, 0.254],
   cat: [-0.15, 0.52, 0.66, 0.236],
   wolf: [-0.128, 0.338, 0.62, 0.221],

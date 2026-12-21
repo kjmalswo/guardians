@@ -507,19 +507,21 @@ function duelHud() {
   const seconds = Math.ceil(remaining),
     clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
   const status = (p, attacker) =>
-    p.stun
+    p.stun || p.carried
       ? du.stun
-      : p.sear
-        ? du.flame
-        : p.brand
-          ? u.mark
-          : p.dot
-            ? (attacker.kit ?? attacker.id) === 'snake'
-              ? du.poison + ' ×' + p.stacks
-              : du.flame
-            : p.slow
-              ? du.slow
-              : ''
+      : p.web
+        ? u.web
+        : p.sear
+          ? du.flame
+          : p.brand
+            ? u.mark
+            : p.dot
+              ? (attacker.kit ?? attacker.id) === 'snake'
+                ? du.poison + ' ×' + p.stacks
+                : du.flame
+              : p.slow
+                ? du.slow
+                : ''
   text('rank', du.self + ' · ' + g.name + '　' + status(p, rival.g))
   text('wave', clock)
   text(

@@ -153,16 +153,40 @@ export class MagicPass {
       this.glow(zone, 0.24, w * 2.5, zone.hostile ? duel.rules.tint : game.g.color, 0.48)
     }
     for (const e of game.rival ? [game.p, game.rival] : game.enemies) {
+      const carried = e.net || e.carried
+      const cocoon = carried || (e.web && e.stun)
+      const enemy = e === game.p
+      if (cocoon)
+        this.put(
+          'cocoon',
+          e,
+          r.spellHeight,
+          -t,
+          e.radius || r.heroScale,
+          e.size || r.heroScale,
+          e.radius || r.heroScale,
+          1,
+          enemy,
+        )
+      if (e.web) this.put('webMark', e, (e.size || r.heroScale) * 2, 0, 0.48, 0.5, 0.48, 1, enemy)
+      if ((e.bind || e.bound || e.shroud || e.shrouded) && !cocoon)
+        this.put('loom', e, 0.12, t * 0.45, e.radius || r.heroScale, 0.4, e.radius || r.heroScale, 1, enemy)
       if (e.brand) this.put('brand', e, (e.size || r.heroScale) * 2.76, t * 1.8, 0.6, 0.54, 0.6)
       if (e.sear) this.put('spark', e, 0.14, t * 5, 0.76, 1.6, 0.76, 1, e === game.p)
-      if (e.stun) this.put('bolt', e, (e.size || r.heroScale) * 2.32, t * 3, 0.53, 0.47, 0.43)
+      if (e.stun && !cocoon) this.put('bolt', e, (e.size || r.heroScale) * 2.32, t * 3, 0.53, 0.47, 0.43)
     }
     for (const p of game.rival ? [game.p, game.rival] : [game.p]) {
       if (p.spirit?.orbit)
         this.put('orbit', p, 0.14, p.spirit.a, p.spirit.orbit, 1, p.spirit.orbit, 0.8, p === game.rival)
+      if (p.dawn) this.put('moonfrost', p, 0.18, t, 1.1, 0.8, 1.1, 1, p === game.rival)
+      if (p.gallop) this.put('gallop', p, 0.18, p.a, 0.68, 0.35, 1, 0.8, p === game.rival)
       if (!p.boost) continue
       const g = p.g || game.g
       const kit = g.kit ?? g.id
+      if (kit === 'unicorn') {
+        this.put('sanctuary', p, 0.6, t * 0.65, 1.35, 1.65, 1.35, 1, p === game.rival)
+        continue
+      }
       if (kit === 'hawk') continue
       const key = kit === 'dragon' ? 'skyfire' : kit === 'wolf' ? 'packMoon' : 'orbit'
       this.put(key, p, 0.11, -t * 1.6, 1.42, 0.5, 1.42, 1, p === game.rival)
@@ -194,6 +218,9 @@ export class MagicPass {
           f.hostile,
         )
         this.glow(center, r.spellHeight, 1.41, f.color, energy)
+      } else if (f.kind === 'horn') {
+        const w = (f.hostile ? game.rival.g : game.g).tech.halfWidth
+        this.put('horn', f, r.spellHeight, a, w, energy, f.rad, energy, f.hostile)
       } else if (f.kind === 'claws') {
         const w = (f.claws || game.g.claws).offsets.at(-1) / 0.31
         const center = { x: f.x + Math.sin(a) * f.rad * 0.5, z: f.z + Math.cos(a) * f.rad * 0.5 }

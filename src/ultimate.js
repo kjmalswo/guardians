@@ -7,6 +7,8 @@ export function startUltimate(g, now, reduced) {
   return {
     path: new Path2D(g.glyph),
     fill: g.crest.fill,
+    accent: g.crest.accent && new Path2D(g.crest.accent),
+    accentFill: g.crest.accentFill,
     x: x + w / 2,
     y: y + h / 2,
     span: Math.max(w, h),
@@ -30,6 +32,10 @@ export function drawUltimate(ctx, pulse, width, height, now) {
   ctx.scale(scale, scale)
   ctx.translate(-pulse.x, -pulse.y)
   ctx.fill(pulse.path, 'evenodd')
+  if (pulse.accent) {
+    ctx.fillStyle = pulse.accentFill
+    ctx.fill(pulse.accent)
+  }
   ctx.restore()
   return pulse
 }

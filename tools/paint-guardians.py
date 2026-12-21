@@ -1,4 +1,4 @@
-"""Bake the reference palettes onto the six untextured, +Z-facing GLBs.
+"""Bake the reference palettes onto the untextured, +Z-facing GLBs.
 Landmarks are in a 1000-unit orthographic cube (X right, Y down, Z back).
 The same vertex paint is shared by every level of detail.
 """
@@ -34,6 +34,8 @@ def paint(key, p, f):
         'wolf': ('506783','90a4c0','192332','b1c2d6','263546'),
         'hawk': ('e1d6d4','fff9f1','464456','fff7f1','938288'),
         'snake': ('207035','51ae57','0c2b1c','80c969','124425'),
+        'unicorn': ('bea9d0','fff1ff','3c2457','edddfa','74588f'),
+        'spider': ('302239','725581','160e20','972153','532041'),
         'dragon': ('8311a0','ce3ade','310b42','d75be7','520b68'),
     }
     base, light, dark, pale, lining = map(rgb, palette[key])
@@ -77,7 +79,65 @@ def paint(key, p, f):
         ink(mask & (gem<1),gold)
         ink(mask & (gem<.77) & (y<center+rad*.6),rgb('ffdf72'))
 
-    if key in ('fox','cat','wolf'):
+    if key == 'unicorn':
+        d=abs(x-447)
+        # Lavender coat with pearlescent stockings, and locks following the swept mane.
+        tail=(z>824)&((x>579)|(y<581))&(y<834)
+        mane=(z>194)&(z<473)&(y<368+1.1*(426-x))&(x<412)
+        mane|=(y<333)&(z<481)&(d>54)&(z>161)&(x<540)
+        mane|=(y<183)&(z>163)&(z<390)
+        locks=np.sin(.043*(x+.56*y+.48*z)+2*np.sin(y*.023+z*.008))
+        locks[tail]=np.sin((x[tail]-.46*z[tail])*.044+2.4*np.cos(y[tail]*.014))
+        ink(mane|tail,dark)
+        ink(mane|tail,rgb('ab86cb'),ramp(locks,-.7,.15))
+        ink(mane|tail,pale,.88*ramp(locks,.41,1))
+        ink((y>566)&~tail,pale,.5)
+        ink((y>559)&(y<866)&~tail,lining,ramp(abs(d-57-22*np.sin(.031*y)),11,4))
+        ink((y>475)&(y<610)&(z<321)&(d<118),dark,ramp(abs(d-59-.003*(y-600)**2),14,6))
+        ear=(y<184)&(d>25)&(z<216)
+        ink(ear,pale)
+        ink(ear,lining,ramp(abs(d-53),19,9)*ramp(y,173,144))
+        ink((z<173)&(y>184)&(y<327),pale,.91)
+        ink((z<185)&(y<253-d*.84),lining)
+        ink((z<88)&(y>289),lining,.66)
+        ink((z<85)&(abs(d-15)<5)&(abs(y-305)<10),dark)
+        eyes(447,230,35,7,4.8,.65,z<138)
+        star(447,209,21,z<163)
+        horn=(d<25)&(z<129)&(y<190)
+        ink(horn,rgb('ffdaa2'))
+        ink(horn,gold,.74*ramp(np.sin(.43*y+.28*x),-.1,.67))
+        ink(horn&(y>173),gold)
+        ink(y>899,gold)
+        necklace(d,450,8,.73,(z<283)&(d<99)&(y>337))
+        ink((d/18+abs(y-470)/35<1)&(z<237),gold)
+    elif key == 'spider':
+        d=abs(x-500)
+        # Trace the curved panels down the abdomen, continuing across the dorsal surface.
+        abdomen=(z>456)&(d<195)&(y<556)
+        a=np.arctan2(d, np.maximum(1, 433-y+.32*(z-480)))
+        bands=a*3.65-.003*(z-500)+.001*(y-350)
+        ink(abdomen,dark,.68)
+        ink(abdomen&(abs(bands)<.46),pale)
+        ink(abdomen&(bands>1.05)&(bands<1.84),light,.87)
+        ink(abdomen&(bands>2.45)&(bands<3.26),pale,.9)
+        ink(abdomen&(bands>4.1)&(bands<4.6),lining)
+        leg=(d>146)&~abdomen
+        joint=np.maximum(0,np.sin((y-.56*d+.18*z)*.032))
+        ink(leg,dark,.68)
+        ink(leg,light,ramp(ny,-.35,.83)*.9)
+        ink(leg&(d>181),pale,ramp(joint,.52,.9)*ramp(y,678,528))
+        ink(leg,pale,.69*ramp(y,685,812))
+        face=(d<151)&(z<358)&(y<649)
+        ink(face,light,ramp(y,578,450)*.8)
+        ink(face&(y>555-.38*d),dark,.66)
+        eyes(500,564,52,22,8,.98,face&(z<285))
+        star(500,481,31,face)
+        necklace(d,638,7,.78,(d<116)&(z<283)&(y>536))
+        ink((d<26)&(z<220)&(y>594)&(y<622),rgb('f6c695'))
+        # The supplied mesh already contains its ring.
+        ring=(abs(z-440)<10)&(abs(np.hypot(d,y-380)-191)<10)
+        ink(ring,gold)
+    elif key in ('fox','cat','wolf'):
         cx, sy, ex, ey, nose, chest, size = {
             'fox':(420,281,27,309,362,472,1.),
             'cat':(425,231,35,263,308,447,1.),

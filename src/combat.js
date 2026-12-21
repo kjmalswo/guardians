@@ -1,3 +1,4 @@
+import { firstContact, weave, stepThreads } from './threads.js'
 import { castSkill, stepSpirit, stepPack, stepZones, wildfire } from './skills.js'
 const { rules: r, foes, guardians } = window.GAME_DB
 const tau = Math.PI * 2
@@ -35,6 +36,20 @@ export function touchesClaws(p, enemy, reach, claws) {
   return along >= 0 && claws.offsets.some((offset) => length(side - offset, endGap) <= claws.radius + enemy.radius)
 }
 
+// Point-in-triangle plus the distance to the two sloped edges. Enemies
+// whose hitboxes just touch the tip or an edge are hit only once.
+export function touchesHorn(p, e, reach, width) {
+  const dx = e.x - p.x,
+    dz = e.z - p.z,
+    s = Math.sin(p.a),
+    c = Math.cos(p.a)
+  const along = dx * s + dz * c,
+    side = Math.abs(dx * c - dz * s)
+  if (along < 0) return false
+  if (along <= reach && side <= width * (1 - along / reach)) return true
+  const t = Math.min(1, Math.max(0, (along * reach + (width - side) * width) / (reach ** 2 + width ** 2)))
+  return Math.hypot(along - t * reach, side - (1 - t) * width) <= e.radius
+}
 export class Battle {
   constructor(index, sound) {
     this.g = guardians[index]
@@ -92,10 +107,14 @@ export class Battle {
     return Math.floor(r.exp + (this.level - 1) * r.expRate)
   }
   get speed() {
-    return this.g.speed * (1 + (this.b.speed || 0))
+    return (
+      this.g.speed *
+      (1 + (this.b.speed || 0)) *
+      (this.p.gallop ? 1 + this.g.skills[1][7] + (this.b.strideBuff || 0) : 1)
+    )
   }
   get delay() {
-    return this.g.delay / (1 + (this.b.haste || 0))
+    return this.g.delay / (1 + (this.b.haste || 0) + (this.p.dawn ? this.b.dawnHaste || 0 : 0))
   }
   get dashCD() {
     return r.dashCD
@@ -107,7 +126,7 @@ export class Battle {
     return g.skills[i][3] * (1 - reduction) * (1 - surge)
   }
   get basicPower() {
-    return this.g.power * (1 + (this.b.basic || 0))
+    return this.g.power * (1 + (this.b.basic || 0)) * (this.p.boost ? 1 + (this.b.radiance || 0) : 1)
   }
   begin() {
     this.wave++
@@ -204,13 +223,14 @@ export class Battle {
   fx(kind, p, color = this.g.color, rad = 1, life = r.ringTime, other = {}) {
     this.effects.push({ kind, ...point(p), color, rad, life, total: life, ...other })
   }
+  get mitigation() {
+    if (this.id === 'unicorn' && this.p.boost) return this.g.skills[2][7] + (this.b.ward || 0)
+    return this.pets.length ? this.b.bond || 0 : this.p.boost ? this.b.shelter || 0 : 0
+  }
   hurt(power) {
     const p = this.p
     if (p.immune || p.hp <= 0) return
-    p.hp = Math.max(
-      0,
-      p.hp - power * (1 - (this.pets.length ? this.b.bond || 0 : p.boost ? this.b.shelter || 0 : 0)),
-    )
+    p.hp = Math.max(0, p.hp - power * (1 - this.mitigation))
     p.immune = r.immune
     this.shake = r.shake
     this.sound('hurt')
@@ -226,6 +246,14 @@ export class Battle {
       id = this.id
     const crit = !raw && !e.duelist && Math.random() < r.crit + (b.crit || 0)
     if (!raw) {
+      if (id === 'spider') {
+        if (weave(this, e, element, damage, dose) && element !== 'snare') return
+        if (element === 'silk' && e.web) damage *= 1 + (b.prey || 0)
+      }
+      if (element === 'moonfrost') {
+        e.slow = this.g.skills[0][7]
+        e.chill = this.g.tech.chill + (b.chill || 0)
+      }
       if (element === 'brand') {
         e.brand = this.g.skills[0][6] + (b.markTime || 0)
         if (this.p.boost) e.brand = Math.max(e.brand, this.p.boost + (b.markTime || 0))
@@ -308,15 +336,24 @@ export class Battle {
     this.attackCount++
     const dmg = this.basicPower
     this.sound('hit')
-    if (g.reach) {
+    if (id === 'spider') {
+      this.shoot(p.a, dmg, 'silk', {
+        skin: g.basicFX,
+        radius: g.tech.threadRadius,
+        life: (g.tech.threadRange * (1 + (b.threadRange || 0))) / r.shotSpeed,
+        pierce: 0,
+      })
+    } else if (g.reach) {
       const range = g.reach * (1 + (b.reach || 0))
       this.fx(g.basicFX, p, g.color, range, r.weaponLife, { a: p.a })
       const victims = this.targets().filter((e) =>
-        g.claws
-          ? touchesClaws(p, e, range, g.claws)
-          : dist(e, p) < range + e.radius && Math.cos(angle(p, e) - p.a) > Math.cos(r.meleeArc),
+        id === 'unicorn'
+          ? touchesHorn(p, e, range, g.tech.halfWidth)
+          : g.claws
+            ? touchesClaws(p, e, range, g.claws)
+            : dist(e, p) < range + e.radius && Math.cos(angle(p, e) - p.a) > Math.cos(r.meleeArc),
       )
-      for (const e of victims) this.hit(e, dmg, id === 'wolf' ? 'frost' : '')
+      for (const e of victims) this.hit(e, dmg, id === 'wolf' ? 'frost' : p.dawn ? 'moonfrost' : '')
       if (id === 'cat') {
         const struck = new Set(victims)
         let last = nearest(p, victims)
@@ -375,7 +412,8 @@ export class Battle {
   }
   player(dt, input) {
     const { p } = this
-    for (const key of ['dash', 'immune', 'attack', 'swing', 'cast', 'boost']) dec(p, key, dt)
+    for (const key of ['dash', 'immune', 'swing', 'cast', 'boost', 'dawn', 'gallop']) dec(p, key, dt)
+    dec(p, 'attack', dt * (1 - (p.chill || 0)))
     p.cd = p.cd.map((t) => Math.max(0, t - dt))
     const dir = input.x || input.z ? Math.atan2(input.x, input.z) : null
     let aim = input.aim
@@ -386,15 +424,29 @@ export class Battle {
     if (p.charge) {
       const before = point(p)
       clamp(move(p, p.direction, p.velocity * Math.min(dt, p.charge)))
-      this.fx(p.strike ? 'bolt' : 'dashTrail', before, this.g.color, 1, r.step, { end: point(p) })
+      const ride = p.strike && this.id === 'unicorn'
+      this.fx(ride ? 'gallop' : p.strike ? 'bolt' : 'dashTrail', before, this.g.color, 1, r.step, {
+        end: point(p),
+      })
       if (p.strike)
         for (const e of this.targets()) {
-          if (dist(p, e) <= e.radius + r.boltWidth && !p.crossed.has(e)) {
-            this.hit(e, p.strike, 'jolt')
+          const width = ride ? this.g.tech.width * (1 + (this.b.flightWidth || 0)) : r.boltWidth
+          const dx = p.x - before.x,
+            dz = p.z - before.z
+          const t = Math.min(
+            1,
+            Math.max(0, ((e.x - before.x) * dx + (e.z - before.z) * dz) / (dx * dx + dz * dz || 1)),
+          )
+          if (
+            Math.hypot(e.x - before.x - t * dx, e.z - before.z - t * dz) <= e.radius + width &&
+            !p.crossed.has(e)
+          ) {
+            this.hit(e, p.strike, ride ? 'gallop' : 'jolt')
             p.crossed.add(e)
           }
         }
       dec(p, 'charge', dt)
+      if (ride && !p.charge) p.gallop = this.g.skills[1][6] + (this.b.gallopTime || 0)
     } else {
       if (dir !== null) {
         clamp(move(p, dir, this.speed * dt))
@@ -405,6 +457,19 @@ export class Battle {
   }
   projectile(q, dt) {
     const d = dt * (q.hostile ? r.enemyBullet : r.shotSpeed)
+    if (q.el === 'silk' || q.el === 'snare') {
+      const travel = Math.min(dt, q.life) * r.shotSpeed
+      const e = firstContact(q, travel, this.targets())
+      if (e) {
+        this.hit(e, q.dmg, q.el, q.a)
+        this.fx('silk', e, this.g.color, r.spellHeight, r.spiritTrail, { a: q.a })
+        q.life = 0
+      } else {
+        move(q, q.a, travel)
+        q.life -= dt
+      }
+      return
+    }
     move(q, q.a, d)
     q.life -= dt
     if (q.hostile) {
@@ -435,7 +500,11 @@ export class Battle {
   }
   status(e, dt) {
     const b = this.b
-    for (const key of ['flash', 'slow', 'stun', 'mark', 'brand', 'cd', 'special']) dec(e, key, dt)
+    const pace = 1 - (e.chill || 0)
+    for (const key of ['flash', 'slow', 'stun', 'mark', 'brand']) dec(e, key, dt)
+    for (const key of ['cd', 'special']) dec(e, key, dt * pace)
+    if (!e.slow) e.chill = 0
+    if (this.id === 'spider') stepThreads(this, e, dt)
     if (e.sear) {
       e.searTick -= dt
       if (e.searTick <= 0) {
@@ -470,9 +539,9 @@ export class Battle {
       return
     }
     this.status(e, dt)
-    if (e.stun || e.hp <= 0) return
+    if (e.net || e.stun || e.hp <= 0) return
     if (e.wind) {
-      dec(e, 'wind', dt)
+      dec(e, 'wind', dt * (1 - (e.chill || 0)))
       if (!e.wind) {
         if (e.kind === 'seer' || e.pattern) {
           const count = e.pattern ? r.bossBullets : 1

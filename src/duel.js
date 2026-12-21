@@ -7,7 +7,8 @@ export const emptyInput = () => ({ x: 0, z: 0, aim: null, fire: false, skills: [
 export const quantize = (v) => Math.round(v * net.precision) / net.precision
 export const safeRadius = (time) =>
   rules.minRadius + (rules.radius - rules.minRadius) * Math.min(1, Math.max(0, time / rules.closingTime))
-export const walkSpeed = (g, slow) => g.speed * (slow ? rules.slowRatio : 1) * (g.reach ? rules.walkAssist : 1)
+export const walkSpeed = (g, slow, gallop) =>
+  g.speed * (slow ? rules.slowRatio : 1) * (g.reach ? rules.walkAssist : 1) * (gallop ? 1 + g.skills[1][7] : 1)
 export function bound(p, radius) {
   const d = Math.hypot(p.x, p.z)
   if (d > radius) {
