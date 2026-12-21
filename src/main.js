@@ -497,10 +497,12 @@ function enter(battle) {
         input.tap = true
         touch = true
       }
+      flushDuelInput()
     }
     if (i > u.keys3.length)
       el.onlostpointercapture = () => {
         input.fire = false
+        flushDuelInput()
       }
   }
   view.resize()
@@ -569,27 +571,37 @@ function hud() {
     if (v.textContent !== label) v.textContent = label
   })
 }
+function sampleInput() {
+  if (!joy) {
+    input.x = Number(held.has('KeyD')) - Number(held.has('KeyA'))
+    input.z = Number(held.has('KeyS')) - Number(held.has('KeyW'))
+  }
+  input.aim = mouse && !touch ? view.aim(mouse.x, mouse.y) : null
+}
+function clearActions() {
+  input.skills = []
+  input.dash = false
+  input.tap = false
+}
+// Deliver discrete actions on the event itself, even on a slow render frame.
+// If the socket is busy, keep the actions for the next frame.
+function flushDuelInput() {
+  if (!game?.duel || game.mode !== 'run' || game.countdown) return
+  sampleInput()
+  if (game.send(input, performance.now(), true)) clearActions()
+}
 function frame(now) {
   if (game && game.mode === 'run') {
     let dt = Math.min(r.hardLimit, (now - last) / 1000)
-    if (!joy) {
-      input.x = Number(held.has('KeyD')) - Number(held.has('KeyA'))
-      input.z = Number(held.has('KeyS')) - Number(held.has('KeyW'))
-    }
-    input.aim = mouse && !touch ? view.aim(mouse.x, mouse.y) : null
+    sampleInput()
     if (game.duel) {
-      game.step(dt, input)
-      input.skills = []
-      input.dash = false
-      input.tap = false
+      if (game.step(dt, input)) clearActions()
     } else
       while (dt > 0 && game.mode === 'run') {
         const step = Math.min(dt, r.maxStep)
         game.step(step, input)
         dt -= step
-        input.skills = []
-        input.dash = false
-        input.tap = false
+        clearActions()
       }
     view.render(game, prefs.motion)
     hud()
@@ -626,8 +638,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code.startsWith('Shift')) input.skills.push(0)
   if (e.code === 'KeyE') input.skills.push(1)
   if (e.code === 'KeyR') input.skills.push(2)
+  if (input.dash || input.skills.length || movementKeys.has(e.code)) flushDuelInput()
 })
-window.addEventListener('keyup', (e) => held.delete(e.code))
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
+window.addEventListener('keyup', (e) => {
+  if (held.delete(e.code) && movementKeys.has(e.code)) flushDuelInput()
+})
 window.addEventListener('blur', () => {
   if (game?.duel && game.mode === 'run') {
     reset()
@@ -660,12 +676,14 @@ canvas.onpointerdown = (e) => {
     if (e.clientX < innerWidth / 2) {
       joy = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: e.pointerId }
       joystick(e)
+      flushDuelInput()
       return
     }
   }
   mouse = { x: e.clientX, y: e.clientY }
   input.fire = true
   input.tap = true
+  flushDuelInput()
 }
 canvas.onpointermove = (e) => {
   if (e.pointerType === 'touch') {
@@ -681,6 +699,7 @@ canvas.onlostpointercapture = (e) => {
     input.x = input.z = 0
     $('joystick').firstElementChild.style.transform = ''
   } else input.fire = false
+  flushDuelInput()
 }
 document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = u[el.dataset.t]))
 $('tiles').innerHTML = all

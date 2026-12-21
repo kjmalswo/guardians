@@ -89,7 +89,26 @@ test('PvP · 초대 및 빠른 매칭 격리, 서버 판정, 기권과 연결 �
   assert.equal(a.rival.hp, b.p.hp)
   assert(a.p.hp === b.rival.hp)
   assert(b.rival.x > -duel.rules.startDistance)
-  t.diagnostic('Local input ACK ' + ackMs + ' ms, state ' + Buffer.byteLength(JSON.stringify(hit)) + ' bytes')
+  t.diagnostic(
+    'Local input ACK ' +
+      ackMs +
+      ' ms, tick ' +
+      ack[1] +
+      ', state ' +
+      Buffer.byteLength(JSON.stringify(hit)) +
+      ' bytes',
+  )
+  // An older snapshot arriving before the dash ACK must not cancel the local dash.
+  const dashAt = performance.now()
+  a.latency = duel.net.predictionMs
+  assert(a.send({ ...emptyInput(), z: 1, dash: true }, dashAt, true))
+  assert(a.p.charge > 0)
+  a.receive(hit, dashAt + 1000 / duel.net.tick)
+  assert(a.p.charge > 0)
+  const confirmed = await host.next('state', (m) => m[2][0] === a.seq)
+  a.receive(confirmed, performance.now())
+  assert(a.p.dash > 0)
+  assert.equal(a.history.length, 0)
   guest.send(['leave'])
   const results = await Promise.all([host.next('end'), guest.next('end')])
   for (const result of results) assert.deepEqual(result, ['end', 0, 'forfeit'])

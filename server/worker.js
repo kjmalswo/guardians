@@ -8,8 +8,8 @@ export default {
       return new Response(null, { status: 426, headers: { Upgrade: 'websocket' } })
     const origin = request.headers.get('Origin')
     if (origin && origin !== url.origin) return new Response(null, { status: 403 })
-    // Route both players to the same authority even across different edge locations.
-    return env.DUELS.getByName('arena').fetch(request)
+    // Placement hints only apply to new objects. Keep one shared queue for all clients.
+    return env.DUELS.getByName('arena-apac-ne', { locationHint: 'apac-ne' }).fetch(request)
   },
 }
 

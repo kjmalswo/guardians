@@ -40,12 +40,14 @@ export function createLobby() {
       ws.close()
     }
     if (!matches.size) {
-      clearInterval(clock)
+      clearTimeout(clock)
       clock = null
     }
     stopIfIdle()
   }
   function broadcast(room) {
+    room.urgent = false
+    room.lastSent = room.game.tick
     const data = JSON.stringify(room.game.snapshot())
     for (const ws of room.clients) {
       // A delayed peer gets the next full state, never an unbounded backlog.
@@ -57,13 +59,20 @@ export function createLobby() {
       interval = 1000 / net.tick
     lag = Math.min(lag + now - previous, interval * net.maxCatchUp)
     previous = now
-    while (lag >= interval) {
-      lag -= interval
+    // Keep the fixed simulation clock, but never enqueue stale catch-up frames.
+    const steps = Math.floor(lag / interval)
+    lag -= steps * interval
+    if (steps) {
       for (const room of matches) {
-        const result = room.game.step()
-        if (result || room.game.tick % (net.tick / net.snapshot) === 0) broadcast(room)
+        let result
+        for (let n = 0; n < steps && !result; n++) result = room.game.step()
+        if (result || room.urgent || room.game.tick - room.lastSent >= net.tick / net.snapshot) broadcast(room)
         if (result) finish(room, ...result)
       }
+    }
+    if (matches.size) {
+      const wait = interval - lag - (performance.now() - now)
+      clock = setTimeout(tick, Math.max(0, Math.ceil(wait)))
     }
   }
   function pair(first, second) {
@@ -81,7 +90,7 @@ export function createLobby() {
     if (!clock) {
       previous = performance.now()
       lag = 0
-      clock = setInterval(tick, 1000 / net.tick)
+      clock = setTimeout(tick, Math.ceil(1000 / net.tick))
     }
   }
   function reject(ws, code) {
@@ -146,7 +155,7 @@ export function createLobby() {
     if (m[0] === 'leave') return finish(ws.room, 1 - ws.side, 'forfeit')
     if (m[0] !== 'i' || ws.room.game.tick < 0) return
     const i = readInput(m)
-    if (i) ws.room.game.players[ws.side].control(i)
+    if (i && ws.room.game.players[ws.side].control(i)) ws.room.urgent = true
   }
   function stopIfIdle() {
     if (!clients.size && watchdog) {
@@ -175,7 +184,7 @@ export function createLobby() {
     disconnect,
     close() {
       clearInterval(watchdog)
-      clearInterval(clock)
+      clearTimeout(clock)
       clients.clear()
     },
   }

@@ -32,12 +32,20 @@ class Fighter extends Battle {
   }
   control(i) {
     if (i.seq <= this.seq) return
+    const urgent =
+      i.tap ||
+      i.dash ||
+      i.skills.length ||
+      i.fire !== this.input.fire ||
+      i.x !== this.input.x ||
+      i.z !== this.input.z
     this.seq = i.seq
     i.tap ||= this.input.tap
     i.dash ||= this.input.dash
     if (this.input.skills.length) i.skills = [...new Set([...this.input.skills, ...i.skills])]
     this.input = i
     this.age = 0
+    return urgent
   }
   hit(...args) {
     this.hits.push(args)

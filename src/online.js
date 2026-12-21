@@ -9,6 +9,20 @@ function interpolate(dest, a, b, t) {
   dest.z = mix(a.z, b.z, t)
   if ('a' in b) dest.a = a.a + Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a)) * t
 }
+// Start movement once per input edge, including during replay of unacknowledged commands.
+// Collisions, immunity, damage and cooldowns still come from the authoritative snapshot.
+function startMove(p, i) {
+  if (p.stun || p.charge) return
+  if (i.dash && !p.dash) {
+    p.direction = i.x || i.z ? Math.atan2(i.x, i.z) : i.angle
+    p.charge = r.dashTime
+    p.velocity = r.dashSpeed
+  } else if (i.bolt && !p.cd[0]) {
+    p.direction = i.angle
+    p.charge = r.chargeTime
+    p.velocity = p.g.skills[0][5] / r.chargeTime
+  }
+}
 function predict(p, dt, i, radius) {
   if (p.stun || dt <= 0) return
   if (p.charge) {
@@ -82,6 +96,7 @@ export class OnlineBattle {
       const end = Math.max(cursor, entry.at)
       predict(p, (end - cursor) / 1000, command, this.radius)
       cursor = end
+      startMove(p, entry)
       command = entry
     }
     this.history = this.history.filter((i) => i.seq > own[0])
@@ -172,9 +187,22 @@ export class OnlineBattle {
     this.aimZ = packet[5]
     ws.send(JSON.stringify(packet))
     this.lastSend = now
-    this.sent = { seq: ++this.seq, x: i.x, z: i.z, fire: i.fire, at: now }
+    const p = this.p
+    const aim = i.aim || this.rival
+    this.sent = {
+      seq: ++this.seq,
+      x: i.x,
+      z: i.z,
+      fire: i.fire,
+      at: now,
+      dash: i.dash,
+      bolt: i.skills.includes(0) && p.g.skills[0][1] === 'bolt',
+      angle: Math.atan2(aim.x - p.x, aim.z - p.z),
+    }
+    startMove(p, this.sent)
     this.history.push(this.sent)
     if (this.history.length > net.maxHistory) this.history.shift()
+    return true
   }
   step(dt, input) {
     const now = performance.now()
@@ -188,17 +216,12 @@ export class OnlineBattle {
       this.lastPing = now
       this.socket.send(JSON.stringify(['ping', now]))
     }
-    const t = Math.min(1, ((now - this.received) * net.snapshot) / 1000)
+    const t = Math.min(1, (now - this.received) / net.interpolationMs)
     interpolate(this.rival, this.before, this.after, t)
     for (const o of this.objects.values()) interpolate(o, o.from, o.to, t)
+    const sent = this.countdown || this.send(input, now)
     if (!this.countdown) {
-      this.send(input, now)
       const p = this.p
-      if (input.dash && !p.dash && !p.charge && !p.stun) {
-        p.direction = input.x || input.z ? Math.atan2(input.x, input.z) : p.a
-        p.charge = r.dashTime
-        p.velocity = r.dashSpeed
-      }
       predict(p, dt, input, this.radius)
       const delta = 1 - Math.exp(-dt * net.smoothing)
       p.x += this.errorX * delta
@@ -211,6 +234,7 @@ export class OnlineBattle {
     }
     for (const f of this.effects) f.life -= dt
     this.effects = this.effects.filter((f) => f.life > 0)
+    return sent
   }
 }
 export function connect(kind, choice, code, sound, events) {
