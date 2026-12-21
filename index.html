@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080e19">
+<title>GUARDIANS</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<main id="lobby">
+<header>
+<div class="brand"><svg viewBox="0 0 70 62"><path fill-rule="evenodd" d="M35 0 45 19 35 49 25 19ZM35 10 31 20 35 34 39 20ZM2 12 22 19 29 42 17 32ZM4 28 18 36 30 49 12 40ZM68 12 48 19 41 42 53 32ZM66 28 52 36 40 49 58 40ZM15 46 30 51 35 60 40 51 55 46 35 58ZM35 44 40 51 35 58 30 51Z"/></svg><span data-t="brand"></span></div>
+<div class="tools"><div id="best"></div><button id="audio"></button><button id="config"></button></div>
+</header>
+<section class="select">
+<div class="head"><h1 data-t="title"></h1><i></i></div>
+<div id="tiles"></div>
+<button id="start" class="primary"></button>
+<nav><button id="controls"></button><b>✧</b><button id="tree"></button></nav>
+</section>
+<section id="show">
+<div class="relic"><div class="aura"></div><svg id="orbit" viewBox="-240 -240 480 480"></svg><div id="sigil"></div></div>
+<section id="info"></section>
+</section>
+<div id="embers" aria-hidden="true"></div>
+</main>
+<section id="play" hidden>
+<canvas id="world"></canvas><canvas id="fx"></canvas>
+<div id="hud">
+<div class="vitals"><div id="medal"></div><div class="life"><div id="rank"></div><div class="bar"><i id="hp"></i><span id="health"></span></div><div class="bar exp"><i id="xp"></i></div></div></div>
+<div class="stage"><strong id="wave"></strong><small id="enemies"></small><div id="boss"></div></div>
+<button id="pause"></button><div id="actions"></div><div id="banner"></div><div id="joystick"><i></i></div>
+</div>
+</section>
+<dialog id="modal"></dialog>
+<script src="game-db.js"></script>
+<script src="art/models.js"></script>
+<script src="game.js"></script>
+</body></html>
