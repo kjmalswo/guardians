@@ -1341,3 +1341,87 @@ dialog a.outline {
     gap: 0.32em;
   }
 }
+
+/* The title menu, release history and non-blocking update notice. */
+nav {
+  gap: clamp(6px, 1vw, 18px);
+  white-space: nowrap;
+}
+.notes {
+  text-align: left;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.notes article + article {
+  margin-top: 1em;
+  border-top: 1px solid #d6bb8144;
+}
+.notes h3 {
+  color: var(--gold);
+  font-size: 1.12em;
+}
+.notes ul {
+  padding-left: 1.15em;
+  color: #dddfe7;
+}
+.notes li + li { margin-top: .6em; }
+.notes li::marker { color: var(--gold); }
+#update {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: max(1rem,env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .85em;
+  padding: .75em 1.2em;
+  width: max-content;
+  max-width: 94vw;
+  border: 1px solid #dcb876;
+  border-radius: 2em;
+  background: #0c1525f5;
+  color: var(--ivory);
+  font: 14px/1.4 sans-serif;
+  box-shadow: 0 4px 18px #0009;
+  word-break: keep-all;
+}
+#update small { color: var(--gold); }
+#update:hover:not(:disabled) { background: #25354a; }
+#update:disabled { cursor: default; }
+#play:not([hidden]) ~ #update {
+  left: auto;
+  right: 2vw;
+  transform: none;
+}
+dialog #update {
+  position: sticky;
+  bottom: 0;
+  transform: none;
+  margin: 1.1em auto 0;
+  max-width: 100%;
+}
+@media (max-width: 1000px), (pointer: coarse) {
+  #play:not([hidden]) ~ #update {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: max(17vh, 108px);
+  }
+  #update { font-size: 12px; }
+}
+@media (max-width: 450px), (max-height: 490px) {
+  nav button svg { display: none; }
+}
+#tiles:has(:nth-child(7)) {
+  max-height: 43vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (orientation: portrait) {
+  #tiles:has(:nth-child(7)) {
+    grid-template-columns: repeat(6, 1fr);
+    max-height: 21vh;
+  }
+}

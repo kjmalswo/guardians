@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, ShaderMaterial } from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-const { modelLod: lod, spiritAlpha } = window.GAME_DB.rules
+const { modelLod: lod, spiritAlpha, spiritClearance } = window.GAME_DB.rules
 
 // Share the painted surface and normals across all three index buffers.
 export async function decodeGuardian({ vertices, count, lod }, inflate) {
@@ -165,6 +165,8 @@ export function poseGuardian(actor, t, heading, moving, cast, hostile, pixels, p
   if (pet) {
     actor.body.position.y = 0.64 + 0.032 * Math.abs(Math.cos(u.stride.value))
   } else {
-    actor.position.y = 1.03 + 0.16 * effort + 0.077 * Math.sin(u.phase.value * 0.88)
+    // Preserve clearance above the field when a large winged spirit casts.
+    actor.position.y =
+      Math.max(1.03, actor.scale.y * spiritClearance) + 0.16 * effort + 0.077 * Math.sin(u.phase.value * 0.88)
   }
 }

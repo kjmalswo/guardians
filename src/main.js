@@ -1,3 +1,4 @@
+import { saveUpdate, readUpdate, consumeUpdate, watchRelease, unreadNotes, showNotes } from './releases.js'
 import { icon, emblem, sky, spellIcon } from './art.js'
 import { Battle } from './combat.js'
 import { connect } from './online.js'
@@ -9,6 +10,27 @@ const du = duel.ui
 let session
 const $ = (id) => document.getElementById(id)
 const modal = $('modal')
+const update = $('update')
+function placeUpdate() {
+  if (update.hidden) return
+  // Keep the notice inside the active modal's top layer, including level-up and pause.
+  const blocked = screen === 'queue' || (game?.duel && game.mode !== 'ended')
+  update.disabled = !!blocked
+  update.innerHTML = `<strong>${u.updateAvailable}</strong><small>${blocked ? u.updateDuel : u.updateAction}</small>`
+  ;(modal.open ? modal : document.body).append(update)
+}
+update.onclick = () => {
+  if (busy || update.disabled) return
+  try {
+    save()
+    saveUpdate(sessionStorage, selected, game, best, prefs)
+    update.disabled = true
+    location.reload()
+  } catch {
+    update.disabled = false
+    update.textContent = u.saveFailed
+  }
+}
 let selected = 0,
   game,
   view,
@@ -116,6 +138,7 @@ function hide() {
   if (modal.open) modal.close()
   modal.innerHTML = ''
   screen = game?.mode || 'lobby'
+  placeUpdate()
 }
 function show(kind, title, body = '', close = true, wide = false) {
   screen = kind
@@ -124,6 +147,7 @@ function show(kind, title, body = '', close = true, wide = false) {
   if (close) button('cancel', goBack, icon('close'), u.close)
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
+  placeUpdate()
 }
 function controls() {
   show(
@@ -250,6 +274,7 @@ function lobby() {
   drawTools()
   $('lobby').hidden = false
   $('play').hidden = true
+  if (unreadNotes()) showNotes(show)
 }
 function level() {
   reset()
@@ -467,7 +492,7 @@ function duelHud() {
         : p.brand
           ? u.mark
           : p.dot
-            ? attacker.id === 'snake'
+            ? (attacker.kit ?? attacker.id) === 'snake'
               ? du.poison + ' ×' + p.stacks
               : du.flame
             : p.slow
@@ -538,7 +563,7 @@ function enter(battle) {
   lastUltimateCd = game.p.cd[2]
   crestBuffer = null
   if (window.AudioContext) {
-    const samples = renderCrestSound(game.g.id, r)
+    const samples = renderCrestSound(r.audio.crest.layers[game.g.id] ? game.g.id : game.id, r)
     crestBuffer = new AudioBuffer({ length: samples.length, sampleRate: r.audio.crest.sampleRate })
     crestBuffer.copyToChannel(samples, 0)
   }
@@ -560,6 +585,7 @@ function enter(battle) {
   }
   for (let [i, el] of [...$('actions').children].entries()) {
     el.onpointerdown = (e) => {
+      if (e.button !== 0) return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
       if (i === 0) input.dash = true
@@ -601,15 +627,29 @@ function text(id, value) {
   if (el.textContent !== value) el.textContent = value
 }
 function showUltimateCrest() {
-  const { durationMs, opacity, fadeIn, fadeOutStart, startScale, peakScale } = r.ultimateCrest
+  const {
+    durationMs,
+    opacity,
+    fadeIn,
+    fadeOutStart,
+    startScale,
+    peakScale,
+    coverAt,
+    coverScale,
+    endScale,
+    coverOpacity,
+  } = r.ultimateCrest
+  const crest = $('ultimateCrest').firstElementChild
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const diagonal = Math.hypot(innerWidth, innerHeight) / Math.max(1, crest.parentElement.clientWidth)
   const scale = (n) => `scale(${reduced ? 1 : n})`
-  $('ultimateCrest').firstElementChild.animate(
+  crest.animate(
     [
       { opacity: 0, transform: scale(startScale), easing: 'ease-out' },
-      { opacity, transform: scale(peakScale), offset: fadeIn, easing: 'ease-in-out' },
-      { opacity, transform: scale(1), offset: fadeOutStart, easing: 'ease-in-out' },
-      { opacity: 0, transform: scale(1) },
+      { opacity, transform: scale(peakScale), offset: fadeIn },
+      { opacity, transform: scale(peakScale), offset: fadeOutStart, easing: 'ease-in' },
+      { opacity: coverOpacity, transform: scale(diagonal * coverScale), offset: coverAt },
+      { opacity: 0, transform: scale(diagonal * endScale) },
     ],
     durationMs,
   )
@@ -763,6 +803,7 @@ function joystick(e) {
   input.z = y / r.stick
   $('joystick').firstElementChild.style.transform = 'translate(' + x + 'px,' + y + 'px)'
 }
+$('play').addEventListener('contextmenu', (e) => e.preventDefault())
 canvas.onpointerdown = (e) => {
   if (game?.mode !== 'run' || e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
@@ -812,6 +853,7 @@ button('duel', () => duelMenu(), icon('swords') + du.entry)
 button('start', start, icon('swords') + u.start)
 button('controls', controls, icon('keys') + u.keys)
 button('tree', tree, icon('tree') + u.build)
+button('notes', () => showNotes(show), icon('notes') + u.patchNotes)
 button('config', settings, icon('settings'), u.settings)
 button('audio', () => {
   prefs.sound = !prefs.sound
@@ -821,10 +863,52 @@ button('audio', () => {
 button('pause', pause, icon('pause'), u.pause)
 sky()
 drawTools()
-select(0)
-if (location.protocol !== 'file:' && location.hash.startsWith('#duel=')) {
-  const code = location.hash.slice('#duel='.length, '#duel='.length + duel.net.codeSize)
-  history.replaceState(null, '', location.pathname + location.search)
-  duelMenu(code)
+async function boot() {
+  select(0)
+  if (location.protocol !== 'file:' && location.hash.startsWith('#duel=')) {
+    const code = location.hash.slice('#duel='.length, '#duel='.length + duel.net.codeSize)
+    history.replaceState(null, '', location.pathname + location.search)
+    duelMenu(code)
+    return
+  }
+  let snapshot
+  try {
+    snapshot = readUpdate(sessionStorage, sound)
+  } catch (error) {
+    if (error.name !== 'SecurityError') show('error', u.brand, '<p>' + u.restoreFailed + '</p>')
+    return
+  }
+  if (snapshot) {
+    select(snapshot.index)
+    best = Math.max(best, snapshot.best)
+    Object.assign(prefs, snapshot.prefs)
+    drawTools()
+    save()
+    if (snapshot.run) {
+      busy = true
+      try {
+        await prepare()
+        enter(snapshot.run)
+        if (game.mode === 'up') level()
+        else pause()
+        consumeUpdate(sessionStorage)
+      } catch (error) {
+        console.error(error)
+        busy = false
+        lobby()
+        show('error', u.brand, '<p>' + u.restoreFailed + '</p>')
+      } finally {
+        busy = false
+      }
+      return
+    }
+    consumeUpdate(sessionStorage)
+  }
+  if (unreadNotes()) showNotes(show)
 }
+boot()
+watchRelease(() => {
+  update.hidden = false
+  placeUpdate()
+})
 requestAnimationFrame(frame)

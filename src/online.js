@@ -74,7 +74,7 @@ export class OnlineBattle {
     this.remaining = d.duration - Math.max(0, tick / net.tick)
     this.radius = safeRadius(this.remaining)
     this.g = p.g
-    this.id = p.g.id
+    this.id = p.g.kit ?? p.g.id
     if (prev) {
       if (p.hp < this.p.hp) {
         this.sound('hurt')

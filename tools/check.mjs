@@ -12,7 +12,7 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
   new vm.Script(readFileSync('game.js', 'utf8'))
   const html = readFileSync('index.html', 'utf8')
   assert(html.indexOf('game-db.js') < html.indexOf('src="game.js"'))
-  assert.equal(guardians.length, 6)
+  assert.equal(new Set(guardians.map((g) => g.id)).size, guardians.length)
   // Check each parallel stroke, a rotated strike, and misses just beyond the tips.
   const { reach, claws } = guardians.find((g) => g.id === 'cat')
   assert.equal(claws.offsets.length, 3)
@@ -33,13 +33,13 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
     assert(!hit(reach / 2, Math.max(...claws.offsets) + claws.radius * 2))
   }
   assert(rules.spawnRadius < rules.arena && rules.spawnRadius > rules.floorRadius)
-  const moves = new Set()
   for (const [i, g] of guardians.entries()) {
     const game = new Battle(i, () => {})
     assert.equal(game.g.tree.length, 15)
     assert.equal(game.g.skills.length, 3)
     assert.equal(new Set(g.tree.map((a) => a[2])).size, 15)
-    for (const [name] of g.tree) moves.add(name)
+    assert.equal(new Set(g.tree.map(([name]) => name)).size, g.tree.length)
+    assert(g.bodyScale > 0)
     assert.equal(game.g.branches.length * rules.treeSize, 15)
     for (let j = 0; j < g.tree.length; j++) {
       assert(game.unlocked(j))
@@ -51,7 +51,6 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
       assert.equal(game.p.cd[j], g.skills[j][3])
     }
   }
-  assert.equal(moves.size, 90)
   // Stationary training targets isolate cast timings without running waves.
   const target = (x, z) => ({ x, z, hp: 100000, max: 100000, radius: 0.5, stacks: 0, dotTimer: rules.dotTick })
   const arena = (id, ...enemies) => {
@@ -161,7 +160,7 @@ test('출시 데이터와 수호신 선택 → 스킬·성장 연결', async () 
   for (const fight of [fox, cat, wolf, hawk, snake, dragon, online]) pass.draw(fight)
   for (const batch of pass.batches.values()) assert(batch.instanceMatrix.array.every(Number.isFinite))
 
-  for (const key of ['hero', 'floor', 'bay', 'brazier', ...Object.keys(foes), ...guardians.map((g) => g.id)]) {
+  for (const key of ['hero', 'floor', 'bay', 'brazier', ...Object.keys(foes), ...new Set(guardians.map((g) => g.model ?? g.id))]) {
     const parts = await decode(key)
     assert(parts.some(([name]) => name === 'body'))
     if (SCULTA_MODELS[key].rig) {

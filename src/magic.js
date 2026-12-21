@@ -162,8 +162,9 @@ export class MagicPass {
         this.put('orbit', p, 0.14, p.spirit.a, p.spirit.orbit, 1, p.spirit.orbit, 0.8, p === game.rival)
       if (!p.boost) continue
       const g = p.g || game.g
-      if (g.id === 'hawk') continue
-      const key = g.id === 'dragon' ? 'skyfire' : g.id === 'wolf' ? 'packMoon' : 'orbit'
+      const kit = g.kit ?? g.id
+      if (kit === 'hawk') continue
+      const key = kit === 'dragon' ? 'skyfire' : kit === 'wolf' ? 'packMoon' : 'orbit'
       this.put(key, p, 0.11, -t * 1.6, 1.42, 0.5, 1.42, 1, p === game.rival)
     }
     for (const w of game.pets) {

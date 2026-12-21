@@ -2,7 +2,7 @@
 import { MeshoptSimplifier as simplify, MeshoptEncoder as encode } from 'meshoptimizer'
 import { execFileSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TorusGeometry } from 'three'
@@ -177,7 +177,12 @@ function pack(m) {
   window.SCULTA_MODELS[id] = { lod, count, vertices: compress(encode.encodeVertexBuffer(vertices, count, 12)) }
 }
 try {
-  const meshes = guardians.map((g) => readModel(g.id))
+  // A release may supply just the new GLB. Keep previously packed LODs intact.
+  const ids = new Set(guardians.map((g) => g.model ?? g.id))
+  const meshes = [...ids]
+    .filter((id) => !window.SCULTA_MODELS[id]?.lod || existsSync(join(process.argv[2], id + '.glb')))
+    .map(readModel)
+  if (!meshes.length) throw new Error('No matching GLB files')
   execFileSync('python', ['tools/paint-guardians.py', ...meshes.map((m) => m.target)])
   meshes.forEach(pack)
   writeFileSync('art/models.js', 'window.SCULTA_MODELS=' + JSON.stringify(window.SCULTA_MODELS) + ';\n')

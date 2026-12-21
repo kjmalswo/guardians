@@ -245,11 +245,11 @@ export class View {
     actor.mat.emissiveIntensity = p.flash ? 0.85 : p.wind ? 0.66 : 0.28
   }
   spirit(key, p, g, t, side) {
-    const spirit = this.attach(key, g.id, true)
+    const spirit = this.attach(key, g.model ?? g.id, true)
     const cast = p.cast / r.spiritTime
     const pose = p.spirit
     const active = pose && pose.moving
-    const size = r.spiritScale + cast * r.spiritGlow
+    const size = (r.spiritScale + cast * r.spiritGlow) * (g.bodyScale ?? 1)
     spirit.position.x = pose?.x ?? p.x - r.spiritOffset * r.spiritRestX
     spirit.position.z = pose?.z ?? p.z - r.spiritOffset * r.spiritRestZ
     spirit.scale.setScalar(size)

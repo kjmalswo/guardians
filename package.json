@@ -2,13 +2,14 @@
   "name": "guardians",
   "private": true,
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --target=es2020 --outfile=game.js",
+    "build": "node tools/build.mjs",
     "test": "node tools/check.mjs",
     "offline": "node tools/offline.mjs",
     "start": "node server/index.js",
     "test:pvp": "node --test tools/duel.test.mjs"
   },
   "dependencies": {
+    "@ungap/structured-clone": "1.4.0",
     "three": "0.180.0",
     "ws": "^8.23.4"
   },

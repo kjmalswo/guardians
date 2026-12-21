@@ -6,12 +6,14 @@ import '../art/models.js'
 import { decode, model } from '../src/view.js'
 import { guardianMaterial, poseGuardian } from '../src/guardian.js'
 
-test('수호신 6종 크기와 LOD 전환, 메시와 동작 공유', async () => {
+test('수호신 크기와 LOD 전환, 메시와 동작 공유', async () => {
   const {
     guardians,
     rules: { modelLod },
   } = window.GAME_DB
-  for (const { id } of guardians) {
+  for (const g of guardians) {
+    const id = g.model ?? g.id
+    assert(g.bodyScale > 0)
     await decode(id)
     const mat = guardianMaterial(id, true)
     const actor = model(id, mat)

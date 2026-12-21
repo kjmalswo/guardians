@@ -1,4 +1,5 @@
 const paths = {
+  notes: 'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h5',
   trophy: 'M8 4h8v5c0 7-8 7-8 0zM8 6H4c0 5 1 6 5 6m7-6h4c0 5-1 6-5 6m-3 2v5m-4 1h8',
   sound: 'M3 9h4l5-5v16l-5-5H3zM15 8q4 4 0 8m3-11q7 7 0 14',
   mute: 'M3 9h4l5-5v16l-5-5H3zm12 0 6 6m0-6-6 6',

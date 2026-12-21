@@ -1,5 +1,29 @@
 window.GAME_DB = {
+  "releases": {
+    "pollMs": 60000,
+    "timeoutMs": 8000,
+    "saveSchema": 1,
+    "notes": [
+      {
+        "id": "01",
+        "title": "수호신과 궁극기 연출",
+        "changes": [
+          "몸통 크기를 기준으로 뱀은 작게, 매와 용은 더 크게 조정했습니다.",
+          "궁극기를 쓰면 수호신 문장이 화면 전체로 퍼지며 사라집니다.",
+          "전투 중 우클릭을 해도 브라우저 메뉴가 열리지 않습니다.",
+          "이제 업데이트 알림을 누르면 진행 중인 일반 전투가 저장됩니다. 새로고침 후 이어서 플레이할 수 있습니다."
+        ]
+      }
+    ]
+  },
   "ui": {
+    "patchNotes": "패치노트",
+    "noNotes": "아직 등록된 패치노트가 없습니다.",
+    "updateAvailable": "신규 업데이트가 있습니다",
+    "updateAction": "저장 후 새로고침",
+    "updateDuel": "대전 종료 후 업데이트 가능",
+    "saveFailed": "저장하지 못했습니다. 눌러서 다시 시도하세요.",
+    "restoreFailed": "저장된 전투를 불러올 수 없습니다.",
     "brand": "GUARDIANS",
     "title": "수호신 선택",
     "best": "최고 웨이브",
@@ -163,10 +187,11 @@ window.GAME_DB = {
     "heroScale": 0.98,
     "modelLod": { "triangles": [8000,36000,158000], "pixels": [75,155], "hysteresis": 0.12 },
     "spiritScale": 0.96,
+    "spiritClearance": 0.76,
     "spiritOffset": 2.39,
     "spiritGlow": 0.47,
     "spiritTime": 0.8,
-    "ultimateCrest": { "durationMs": 1150, "opacity": 0.32, "fadeIn": 0.2, "fadeOutStart": 0.36, "startScale": 0.36, "peakScale": 1.06 },
+    "ultimateCrest": { "durationMs": 1150, "opacity": 0.32, "fadeIn": 0.2, "fadeOutStart": 0.38, "startScale": 0.36, "peakScale": 1, "coverAt": 0.75, "coverScale": 1.22, "endScale": 1.65, "coverOpacity": 0.16 },
     "spiritAlpha": 0.97,
     "pivots": {
       "legL": [-0.176,1.42,0.036],
@@ -434,6 +459,7 @@ window.GAME_DB = {
   "guardians": [
     {
       "id": "fox",
+      "bodyScale": 1,
       "name": "여우",
       "color": "#ff774b",
       "dark": "#d02b18",
@@ -480,6 +506,7 @@ window.GAME_DB = {
     },
     {
       "id": "cat",
+      "bodyScale": 1.03,
       "name": "고양이",
       "color": "#ffdc63",
       "dark": "#df8c17",
@@ -533,6 +560,7 @@ window.GAME_DB = {
     },
     {
       "id": "wolf",
+      "bodyScale": 0.96,
       "stackLimits": { "extend": 12 },
       "name": "늑대",
       "color": "#7bc5ff",
@@ -579,6 +607,7 @@ window.GAME_DB = {
     },
     {
       "id": "hawk",
+      "bodyScale": 1.36,
       "name": "매",
       "color": "#55dfd6",
       "dark": "#148c99",
@@ -625,6 +654,7 @@ window.GAME_DB = {
     },
     {
       "id": "snake",
+      "bodyScale": 0.61,
       "name": "뱀",
       "color": "#a6e86d",
       "dark": "#429043",
@@ -665,6 +695,7 @@ window.GAME_DB = {
     },
     {
       "id": "dragon",
+      "bodyScale": 1.57,
       "name": "용",
       "color": "#c799ff",
       "dark": "#8441cc",

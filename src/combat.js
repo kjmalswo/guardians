@@ -38,7 +38,7 @@ export function touchesClaws(p, enemy, reach, claws) {
 export class Battle {
   constructor(index, sound) {
     this.g = guardians[index]
-    this.id = this.g.id
+    this.id = this.g.kit ?? this.g.id
     this.sound = sound
     this.p = {
       x: 0,
