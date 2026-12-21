@@ -7,6 +7,8 @@ import {
   BufferGeometry,
   BufferAttribute,
   Mesh,
+  InstancedMesh,
+  Matrix4,
   MeshStandardMaterial,
   MeshBasicMaterial,
   DirectionalLight,
@@ -20,7 +22,15 @@ const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.77, me
 const shade = new MeshBasicMaterial({ color: r.shadow, transparent: true, opacity: 0.55, depthWrite: false })
 const disk = new CircleGeometry(1, 40)
 const library = {}
+let masters
 export async function decode(name, data = window.SCULTA_MODELS[name]) {
+  if (data.rig) {
+    // Only the master meshes are stored as vertex buffers. All seven rigs share them.
+    const shapes = await (masters ??= decode('masters').then(Object.fromEntries))
+    return (library[name] = Object.entries(data.rig).flatMap(([part, batches]) =>
+      Object.entries(batches).map(([kind, instances]) => [part, shapes[kind], instances]),
+    ))
+  }
   const [entries, base] = data
   const stream = new Blob([Uint8Array.from(atob(base), (c) => c.charCodeAt(0))])
     .stream()
@@ -48,12 +58,30 @@ export async function decode(name, data = window.SCULTA_MODELS[name]) {
   })
   return library[name]
 }
-function model(name, material = stone) {
+export function model(name, material = stone) {
   const obj = new Group()
-  for (const [key, geo] of library[name]) {
-    const limb = new Mesh(geo, material)
-    obj[key] = limb
-    obj.add(limb)
+  for (const [key, geo, instances] of library[name]) {
+    if (!instances) {
+      obj[key] = new Mesh(geo, material)
+      obj.add(obj[key])
+      continue
+    }
+    if (!obj[key]) {
+      obj[key] = new Group()
+      if (r.pivots[key]) obj[key].position.fromArray(r.pivots[key])
+      obj.add(obj[key])
+    }
+    const batch = new InstancedMesh(geo, material, instances.length)
+    batch.position.copy(obj[key].position).negate()
+    const matrix = new Matrix4(),
+      color = new Color()
+    instances.forEach(([hex, ...v], i) => {
+      // Four three-component columns encode an affine transformation.
+      matrix.set(v[0], v[3], v[6], v[9], v[1], v[4], v[7], v[10], v[2], v[5], v[8], v[11], 0, 0, 0, 1)
+      batch.setMatrixAt(i, matrix)
+      batch.setColorAt(i, color.setHex(parseInt(hex, 16)))
+    })
+    obj[key].add(batch)
   }
   return obj
 }
@@ -72,7 +100,11 @@ export class View {
     this.scene = new Scene()
     this.cam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 120)
     this.tracked = new Map()
-    await Promise.all(Object.keys(window.SCULTA_MODELS).map((k) => decode(k)))
+    await Promise.all(
+      Object.keys(window.SCULTA_MODELS)
+        .filter((k) => k !== 'masters')
+        .map((k) => decode(k)),
+    )
     this.scene.add(new HemisphereLight(0xd9e8ff, 0xa286ba, 1.55))
     const sun = new DirectionalLight(0xffefcf, 2.1)
     sun.position.set(-5, 12, 7)
@@ -81,9 +113,12 @@ export class View {
     rim.position.set(3, 5, -7)
     this.scene.add(rim)
     const ground = model('floor')
+    const fieldScale = r.arena / r.floorRadius
+    ground.scale.set(fieldScale, 1, fieldScale)
     this.scene.add(ground)
     for (let i = 0; i < r.arenaBays; i++) {
       const bay = model('bay')
+      bay.scale.copy(ground.scale)
       bay.rotation.y = (i * tau) / r.arenaBays
       this.scene.add(bay)
     }
@@ -91,7 +126,7 @@ export class View {
     for (let i = 0; i < r.fires; i++) {
       const post = model('brazier'),
         a = (i * tau) / r.fires
-      post.position.set(Math.sin(a) * r.fireRadius, 0, Math.cos(a) * r.fireRadius)
+      post.position.set(Math.sin(a) * r.fireRadius * fieldScale, 0, Math.cos(a) * r.fireRadius * fieldScale)
       this.scene.add(post)
       this.fires.push(post)
     }
@@ -133,10 +168,10 @@ export class View {
       const mat = stone.clone()
       if (ghost) {
         mat.transparent = true
-        mat.depthWrite = false
+        mat.depthWrite = true
         mat.opacity = r.spiritAlpha
         mat.emissive.set(this.g.color)
-        mat.emissiveIntensity = 0.32
+        mat.emissiveIntensity = 0.12
       }
       const mesh = model(name, mat)
       mesh.mat = mat
@@ -160,6 +195,21 @@ export class View {
     actor.rotation.y = Math.PI + p.a
     actor.scale.setScalar(size)
     const walk = run ? Math.sin(run * 18) * 0.31 : 0
+    if (actor.legL) {
+      const stride = run ? Math.sin(run * r.gait) * r.stride : 0
+      const progress = p.swing ? 1 - p.swing / r.weaponLife : 0
+      const lift = Math.sin(progress * Math.PI)
+      actor.legL.rotation.x = stride
+      actor.legR.rotation.x = -stride
+      actor.armL.rotation.x = -stride
+      actor.armR.rotation.x = stride * (1 - lift) + lift * r.thrust
+      actor.armR.rotation.y = this.g.claws
+        ? lift * r.thrust
+        : lift * (r.swingStart + (r.swingEnd - r.swingStart) * progress)
+      actor.armR.position.z = r.pivots.armR[2] - lift * r.thrust
+      actor.cape.rotation.y = Math.sin(t * 4) * 0.12 + stride * 0.3
+      actor.cape.rotation.x = -Math.abs(stride) - (p.charge ? 0.35 : 0)
+    }
     if (actor.left) actor.left.rotation.x = walk
     if (actor.right)
       actor.right.rotation.x = p.swing ? -Math.sin((p.swing / r.weaponLife) * Math.PI) * 1.37 : -walk
@@ -204,7 +254,7 @@ export class View {
     )
     spirit.rotation.y = Math.PI + p.a
     spirit.scale.setScalar(r.spiritScale + cast * r.spiritGlow)
-    spirit.mat.opacity = r.spiritAlpha + cast * 0.27
+    spirit.mat.opacity = r.spiritAlpha + cast * (1 - r.spiritAlpha)
     if (spirit.tail) spirit.tail.rotation.y = 0.21 * Math.sin(t * 4)
     if (spirit.wingL) {
       spirit.wingL.rotation.z = Math.sin(t * 6) * 0.36
@@ -215,6 +265,9 @@ export class View {
     for (const [key, obj] of this.tracked)
       if (!obj.alive) {
         this.scene.remove(obj)
+        obj.traverse((child) => {
+          if (child.isInstancedMesh) child.dispose()
+        })
         obj.mat.dispose()
         this.tracked.delete(key)
       }
@@ -353,6 +406,36 @@ export class View {
         h = 1 - a,
         [x, y] = this.project(f, 1)
       if (f.kind === 'ring') ellipse(f, f.rad * (1 - a * a), f.color, a, 1 + a * 5, a * 0.17)
+      if (f.kind === 'claws') {
+        // Draw in the same ground-plane frame as touchesClaws, including its foreshortening.
+        const { offsets, radius, height, core } = game.g.claws
+        ctx.save()
+        ctx.translate(...this.project(f, height))
+        ctx.scale(s, s * Math.sin(r.tilt))
+        ctx.rotate(-f.a)
+        const start = f.rad * h * h * 0.85
+        const end = f.rad * Math.min(1, 0.73 + h * 2)
+        const blade = (offset, width, color, alpha) => {
+          ctx.beginPath()
+          ctx.moveTo(offset, start)
+          ctx.lineTo(offset - width, start + (end - start) * 0.67)
+          ctx.lineTo(offset, end)
+          ctx.lineTo(offset + width, start + (end - start) * 0.67)
+          ctx.closePath()
+          ctx.fillStyle = color
+          ctx.globalAlpha = alpha
+          ctx.fill()
+        }
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.shadowColor = f.color
+        ctx.shadowBlur = s * radius
+        for (const offset of offsets) {
+          blade(offset, radius, f.color, a * 0.43)
+          blade(offset, radius * 0.46, f.color, a)
+          blade(offset, radius * 0.18, core, Math.sqrt(a))
+        }
+        ctx.restore()
+      }
       if (f.kind === 'slash')
         for (let j = 0; j < 3; j++)
           ellipse(f, f.rad * (0.78 + j * 0.1), f.color, a, 4 - j, 0, f.a + (h - 0.5) * 0.51, f.arc || r.meleeArc)

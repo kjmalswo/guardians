@@ -11,5 +11,5 @@ WASD로 무사를 움직이고, 마우스로 조준한 뒤 왼쪽 버튼으로 �
 - 게임 콘텐츠와 밸런스는 `game-db.js`의 `window.GAME_DB`에서 관리합니다.
 - Node.js 24에서 `npm ci` 후 `npm run build`로 `src/` 소스를 `game.js`에 묶습니다. `npm test`는 수호신 데이터와 스킬 연결 및 모델 형식을 확인합니다.
 - `npm run offline`으로 리소스를 포함한 단일 파일 `Guardians.html`을 생성합니다.
-- 모델은 Python과 NumPy, sculta-3d@0.4.7을 설치한 뒤 `python tools/sculpt.py`로 다시 생성합니다. Sculta의 장면별 GLB를 부위별로 묶고 압축해 `art/models.js`에 저장합니다.
+- 모델은 Python과 NumPy, sculta-3d@0.4.7을 설치한 뒤 `python tools/sculpt.py`로 다시 생성합니다. 무사와 수호신은 `tools/spirits.py`에서 Sculta로 만든 단면 메시를 관절별로 배치합니다. 공유 메시와 각 부품의 변환 정보, 적과 경기장의 GLB 정점 데이터를 `art/models.js`에 저장합니다.
 - 한글 제목 글꼴은 Debian의 fonts-noto-cjk와 fonttools를 설치하고 `sh tools/font.sh`로 갱신합니다. Three.js 및 Noto Serif CJK 라이선스는 `art/`에 있습니다.

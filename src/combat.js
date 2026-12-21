@@ -30,6 +30,18 @@ const nearest = (p, arr) => arr.reduce((best, e) => (!best || dist(p, e) < dist(
 const dec = (o, k, dt) => {
   o[k] = Math.max(0, (o[k] || 0) - dt)
 }
+// A single attack may touch several claws, but hits a given target only once.
+export function touchesClaws(p, enemy, reach, claws) {
+  const dx = enemy.x - p.x,
+    dz = enemy.z - p.z
+  const sin = Math.sin(p.a),
+    cos = Math.cos(p.a)
+  const along = dx * sin + dz * cos,
+    side = dx * cos - dz * sin
+  const endGap = Math.max(0, -along, along - reach)
+  return along >= 0 && claws.offsets.some((offset) => length(side - offset, endGap) <= claws.radius + enemy.radius)
+}
+
 export class Battle {
   constructor(index, sound) {
     this.g = guardians[index]
@@ -264,9 +276,11 @@ export class Battle {
     this.sound('hit')
     if (g.reach) {
       const range = g.reach * (1 + (b.reach || 0))
-      this.fx('slash', p, g.color, range, r.weaponLife, { a: p.a })
-      const victims = this.targets().filter(
-        (e) => dist(e, p) < range + e.radius && Math.cos(angle(p, e) - p.a) > Math.cos(r.meleeArc),
+      this.fx(g.claws ? 'claws' : 'slash', p, g.color, range, r.weaponLife, { a: p.a })
+      const victims = this.targets().filter((e) =>
+        g.claws
+          ? touchesClaws(p, e, range, g.claws)
+          : dist(e, p) < range + e.radius && Math.cos(angle(p, e) - p.a) > Math.cos(r.meleeArc),
       )
       for (const e of victims) this.hit(e, dmg, id === 'wolf' ? 'frost' : '')
       if (id === 'cat') {

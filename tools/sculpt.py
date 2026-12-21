@@ -21,12 +21,10 @@ def ring(c,p,a,b,r=(0,0,0)):
     add(f'torus({a},{b},{detail*2},rings=10)',c,p,r)
 def slab(c,p,s,r=(0,0,0)):
     add(f'box({fmt(s)}) | bevel("all",{round(min(s)*.15,4)},2)',c,p,r)
-def bake(name):
-    global joint
-    joint='body'
+def scene(name,commands):
     with tempfile.TemporaryDirectory() as tmp:
         out=pathlib.Path(tmp)/'model.glb'
-        run=subprocess.run(['sculta','eval','--scene','-o',str(out),'-'],input='\n'.join(parts)+'\n',capture_output=True,text=True)
+        run=subprocess.run(['sculta','eval','--scene','-o',str(out),'-'],input='\n'.join(commands)+'\n',capture_output=True,text=True)
         if run.returncode: raise ValueError(name+run.stderr[:500]+run.stdout[:240])
         raw=out.read_bytes()
     n=struct.unpack_from('<I',raw,12)[0]
@@ -46,6 +44,9 @@ def bake(name):
         g[0].append((pos,norm,color))
         g[1].append(read(prim['indices']).astype('<u4')+g[2])
         g[2]+=len(pos)
+    return groups
+
+def pack(name,groups):
     data=bytearray()
     meta=[]
     for group,(v,idx,l) in groups.items():
@@ -57,124 +58,16 @@ def bake(name):
         data+=ix.astype('<u4').tobytes()
     models[name]=[meta,base64.b64encode(gzip.compress(data,6,mtime=0)).decode()]
     print(name,sum(m[2] for m in meta)//3,'triangles',flush=True)
+
+def bake(name):
+    global joint
+    joint='body'
+    pack(name,scene(name,parts))
     parts.clear()
-# Independent playable swordsman with split robe, pauldrons, bracers and nodachi
-detail=32
-navy='182447'
-cloth='2b4072'
-silk='9d1429'
-oval(navy,(0,0,1.11),(.384,.273,.544))
-for i in range(4):
-    oval(cloth,(0,.021,1.04+i*.094),(.365+i*.019,.292,.122))
-    ring(gold,(0,0,1.016+i*.094),.322+i*.014,.019)
-for s in (-1,1):
-    joint='left' if s<0 else 'right'
-    oval(coal,(s*.199,.005,.382),(.156,.169,.38))
-    slab(navy,(s*.201,.046,.119),(.293,.446,.225))
-    ring(gold,(s*.201,0,.301),.165,.032)
-    for i in range(3):
-        slab(cloth,(s*(.26+i*.04),0,.898-i*.118),(.205,.542,.214),(0,-s*18,0))
-    oval(navy,(s*.441,.106,1.19),(.163,.176,.34),(21,0,0))
-    oval(coal,(s*.517,.316,1.019),(.147,.307,.148))
-    for i in range(3):
-        slab(gold if i==2 else cloth,(s*(.431+i*.046),.017,1.487-i*.074),(.318,.493,.12),(0,s*12,0))
-    ring(gold,(s*.517,.438,1.025),.15,.031,(90,0,0))
-    if s==1:
-        slab('d4ffff',(.596,1.367,1.307),(.108,1.657,.061),(20,0,-6))
-        slab('72bdfe',(.648,1.36,1.287),(.053,1.64,.063),(20,0,-6))
-        spike(ivory,(.75,2.245,1.625),(.067,.06,.312),(-70,0,-6))
-        ring(gold,(.524,.632,1.04),.154,.045,(110,0,0))
-    joint='body'
-    for i in range(4):
-        slab(silk,(s*(.19+i*.042),-.323-i*.142,1.39-i*.234),(.434,.126,.4),(-30,s*11,0))
-    spike(gold,(s*.218,.205,2.093),(.08,.047,.497),(16,s*31,0))
-oval(coal,(0,0,1.793),(.358,.324,.401))
-oval(ivory,(0,.19,1.802),(.287,.202,.267))
-oval(navy,(0,.226,1.717),(.309,.188,.152))
-oval('191932',(0,-.03,1.976),(.387,.363,.246))
-oval(coal,(0,-.293,2.153),(.138,.201,.175))
-for i in range(5):
-    oval(coal,((i-2)*.041,-.603,1.994),(.065,.413,.123),(33,0,(i-2)*12))
-ring(silk,(0,0,1.556),.347,.103)
-ring(gold,(0,0,1.955),.362,.027)
-oval(gold,(0,-.401,1.316),(.129,.047,.16))
-bake('hero')
-for name,fur,light,accent in [('fox','fff1d4','ffffff','ff470d'),('cat','332558','8263d1','ffe155'),('wolf','42688a','b7e2ff','57eaff'),('dragon','a73124','ffb447','53ffdb')]:
-    cat=name=='cat'
-    dragon=name=='dragon'
-    oval(fur,(0,0,.84),(.49,1.04,.49))
-    oval(light,(0,.52,1),(.55,.56,.59))
-    oval(fur,(0,.87,1.42),(.57,.54,.54))
-    oval(light,(0,1.24,1.26),(.32,.36,.21))
-    oval(coal,(0,1.55,1.32),(.15,.09,.09))
-    ring(gold,(0,.59,1.17),.535,.055,(-45,0,0))
-    for side in (-1,1):
-        s=side
-        for j in range(3):
-            spike(light,(s*(.45-j*.034),.68-j*.14,1.43-j*.14),(.21,.23,.66),(50,42*s,0))
-        spike(fur,(s*.38,.74,1.93),(.235,.20,.8 if not cat else .61),(12,20*s,0))
-        spike(accent,(s*.38,.85,1.93),(.135,.12,.58 if not cat else .4),(12,20*s,0))
-        oval(coal,(s*.278,1.308,1.54),(.173,.065,.093),(0,-22*s,-26*s))
-        oval(accent,(s*.286,1.346,1.55),(.103,.043,.048),(0,-20*s,-26*s))
-        for t in (-1,1):
-            joint='left' if s*t>0 else 'right'
-            y=t*.61
-            oval(fur,(s*.32,y,.63),(.235,.305,.45),(-16*t,0,0))
-            oval(light,(s*.33,y,.32),(.139,.142,.31))
-            ring(gold,(s*.33,y,.31),.15,.032)
-            oval(fur,(s*.33,y+.09,.124),(.17,.253,.121))
-            for k in range(3):spike(ivory,(s*.33+(k-1)*.085,y+.3,.126),(.038,.044,.15),(-90,0,0))
-        joint='body'
-        if dragon:
-            spike(gold,(s*.42,.48,2.035),(.13,.12,1.18),(43,s*17,0))
-            for i in range(6):
-                oval(fur,(s*(.85+i*.138),-.12-i*.15,1.44),(.155,.59-i*.05,.56-i*.052),(20,-s*35,s*17))
-                spike(gold,(s*(.94+i*.138),-.39-i*.15,1.76-i*.05),(.085,.085,.56),(60,s*29,0))
-    for i in range(5):
-        oval(gold if i%2==0 else accent,(0,.36-i*.225,1.35-i*.023),(.225-i*.026,.21,.091))
-    spike(gold,(0,1.25,1.83),(.12,.1,.385),(38,0,0))
-    oval(accent,(0,1.304,1.76),(.082,.052,.108))
-    joint='tail'
-    for angle in (range(-72,73,18) if name=='fox' else [0]):
-        a=angle*pi/180
-        for i in range(10):
-            u=i/10
-            x=sin(a)*u*1.8+.13*sin(u*6.28)
-            y=-.72-cos(a)*u*1.82
-            z=.82+u*u*1.08+cos(a)*u*.4
-            rad=(.16+.142*sin(pi*u)-.116*u) if not cat else .091
-            oval(accent if i>=7 else fur,(x,y,z),(rad,.31,rad),(-u*49,0,angle),24)
-        spike(accent,(x+sin(a)*.15,y-cos(a)*.15,z+.2),(.112,.125,.62),(42,0,angle))
-    bake(name)
-# Hawk with overlapping primary and secondary flight feathers
-oval('1b7b89',(0,0,1.17),(.48,.91,.51))
-oval(ivory,(0,.55,1.34),(.385,.491,.407))
-spike(gold,(0,1.08,1.22),(.156,.16,.49),(-109,0,0))
-for i in range(-3,4):
-    oval('86ece7',(i*.133,-1.04,1.2),(.137,.73-abs(i)*.06,.082),(0,0,i*10))
-for s in (-1,1):
-    oval(coal,(s*.216,.909,1.46),(.09,.078,.063))
-    joint='wingL' if s<0 else 'wingR'
-    for j in range(3):
-        for i in range(10-j*2):
-            x=.44+(i*.189)*(1-.21*j)
-            oval(['07485c','24b7b8','b9fff2'][j],(s*x,.29-.032*i-.15*j,1.16+x*.27+j*.098),(.19,.98-j*.24,.08),(0,-s*14,s*(18+i*3)))
-            oval(gold,(s*x,.51-.032*i-.15*j,1.235+x*.27+j*.098),(.031,.37,.03),(0,-s*14,s*(18+i*3)))
-    joint='body'
-bake('hawk')
-for i in range(37):
-    u=i/36
-    a=u*2*pi
-    r=.31-.197*u
-    oval('36ad77' if i%5 else gold,(sin(a)*(.45+u*.45),cos(a)*.78-.25,1.24-u*.99),(r,r+.05,r),d=28)
-oval('57e68f',(0,.76,1.46),(.44,.6,.315))
-for s in (-1,1):
-    oval('166952',(s*.329,.302,1.18),(.337,.178,.631),(22,-s*22,0))
-    oval(gold,(s*.36,.403,1.25),(.205,.095,.48),(22,-s*22,0))
-    oval(red,(s*.27,1.076,1.575),(.078,.087,.081))
-    spike(ivory,(s*.18,1.2,1.225),(.064,.04,.33),(161,0,0))
-    spike(gold,(s*.27,.45,1.744),(.1,.13,.48),(37,s*30,0))
-bake('snake')
+
+from spirits import characters
+characters(scene,pack,models)
+
 # Obsidian masks, clawed sentinels and crowned boss
 for name,c in [('imp','ff424b'),('seer','da67ff'),('brute','ff892d'),('boss','ff2849')]:
     detail={'imp':24,'seer':28,'brute':32,'boss':58}[name]
