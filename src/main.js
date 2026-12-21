@@ -310,7 +310,7 @@ function level() {
     const total = count
       ? `<small class="stack-total">×${count} → ×${count + 1} · ${u.stackTotal} ${stackAmount(i, count)} → ${stackAmount(i, count + 1)}</small>`
       : ''
-    return `<span class="pick-key"><kbd>${j + 1}</kbd>${u.keys3[j]} · ${g.branches[j]}</span>${spellIcon(g.skills[j][1])}<b>${name}</b><span class="rank-change">${u.skillRank} ${rank} → ${rank + 1}</span><small>${count ? u.stackBase + ' · ' : ''}${desc}</small>${total}`
+    return `<span class="pick-key">${u.keys3[j]} · ${g.branches[j]}</span>${spellIcon(g.skills[j][1])}<b id="blessing${j}">${name}</b><span class="rank-change">${u.skillRank} ${rank} → ${rank + 1}</span><small>${count ? u.stackBase + ' · ' : ''}${desc}</small>${total}`
   }
   const cards = game.choices.map((i, j) => {
     let menu = ''
@@ -325,23 +325,31 @@ function level() {
         .join('')
       menu = `<select id="stack${j}" aria-label="${g.branches[j]} ${u.chooseStack}">${options}</select>`
     }
-    return `<div class="level-choice">${menu}<button class="levelcard" id="pick${j}">${card(i, j)}</button></div>`
+    return `<div class="level-choice">${menu}
+      <div class="levelcard">
+        <div id="card${j}">${card(i, j)}</div>
+        <button type="button" class="pick" id="pick${j}" aria-describedby="blessing${j}" disabled><kbd>${j + 1}</kbd>${u.pick}</button>
+      </div></div>`
   })
   const hint = game.choices.some((i) => game.stacks[i]) ? u.stackHint : u.choose
   show(
     'up',
     u.up,
-    `<p>${u.level} ${game.level + 1} · ${hint}${globalBonus}</p><div class="columns">${cards.join('')}</div>${game.rolls ? `<button class="outline" id="roll">${u.reroll} (${game.rolls})</button>` : ''}`,
+    `<p>${u.level} ${game.level + 1} · ${hint}${globalBonus}</p><div class="columns">${cards.join('')}</div>${game.rolls ? `<button class="outline" id="roll" disabled>${u.reroll} (${game.rolls})</button>` : ''}`,
     false,
     true,
   )
+  // A held attack or a double click must not pick a blessing on a newly opened screen.
+  // Capture these elements so an old timer cannot unlock the next level's buttons.
+  const actions = modal.querySelectorAll('.pick, #roll')
+  setTimeout(() => actions.forEach((action) => (action.disabled = false)), r.choiceDelayMs)
   game.choices.forEach((_, j) => {
     const menu = $('stack' + j)
     if (menu)
       menu.onchange = () => {
         const i = Number(menu.value)
         game.choices[j] = i
-        $('pick' + j).innerHTML = card(i, j)
+        $('card' + j).innerHTML = card(i, j)
       }
     button('pick' + j, () => {
       game.choose(game.choices[j])

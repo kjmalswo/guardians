@@ -119,6 +119,7 @@ test('양식 · 15개 축복, 세 단계 LOD, 문장, 전용 음향 및 3D 효�
     assert.equal(parts[0][3].length, rules.modelLod.triangles.length)
     assert(g.g.glyph)
     assert.equal(Boolean(g.g.crest.accent), id === 'unicorn')
+    if (id === 'unicorn') assert.equal(g.g.crest.accentFill, g.g.crest.fill)
     const cue = renderCrestSound(id, rules)
     assert(cue.every(Number.isFinite) && cue.some((n) => Math.abs(n) > 0.01))
     const target = enemy(0, -2)
