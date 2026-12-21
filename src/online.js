@@ -81,7 +81,7 @@ export class OnlineBattle {
         this.shake = r.shake
       }
       if (p.swing > this.p.swing) this.sound('hit')
-      if (p.cast > this.p.cast) this.sound('cast')
+      if (p.cast > this.p.cast && p.cd[2] <= this.p.cd[2]) this.sound('cast')
       if (p.dash > this.p.dash) this.sound('dash')
     }
     // Reconcile against the last processed sequence, replay only a bounded window.

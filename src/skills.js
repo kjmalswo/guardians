@@ -55,7 +55,7 @@ export function castSkill(game, i, aim) {
   }
   p.cd[i] = game.cd(i)
   p.cast = r.spiritTime
-  game.sound('cast')
+  if (i !== 2) game.sound('cast')
   if (i === 2) game.shake = r.shake
   const pulse = (size = radius) => game.fx(type, p, g.color, size, r.spellDuration, { a: p.a })
   const action = { type, power, radius, time, mod, origin, elapsed: 0 }

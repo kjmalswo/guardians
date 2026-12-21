@@ -1,6 +1,7 @@
 import { icon, emblem, sky, spellIcon } from './art.js'
 import { Battle } from './combat.js'
 import { connect } from './online.js'
+import { renderCrestSound } from './crest-audio.js'
 import { View } from './view.js'
 const { rules: r, guardians: all, ui: u, foes } = window.GAME_DB
 const { duel } = window.GAME_DB
@@ -39,10 +40,14 @@ function reset() {
   input = { x: 0, z: 0, dash: false, skills: [], aim: null, fire: false }
 }
 reset()
-function tone(hz, len, gain, type = 'sine') {
-  if (!window.AudioContext) return
+function enableAudio() {
+  if (!window.AudioContext) return false
   ctx ??= new AudioContext()
   if (ctx.state === 'suspended') ctx.resume()
+  return true
+}
+function tone(hz, len, gain, type = 'sine') {
+  if (!enableAudio()) return
   let osc = ctx.createOscillator(),
     volume = ctx.createGain(),
     now = ctx.currentTime
@@ -258,6 +263,7 @@ function level() {
   game.choices.forEach((i, n) =>
     button('pick' + n, () => {
       game.choose(i)
+      if (i >= 0) updateSkillRanks()
       hide()
       reset()
       if (game.mode === 'up') level()
@@ -462,7 +468,18 @@ async function prepare() {
     view = instance
   }
 }
-let lastUltimateCd
+function updateSkillRanks() {
+  game.g.skills.forEach(([name], branch) => {
+    const rank = game.owned.filter((i) => Math.floor(i / r.treeSize) === branch).length
+    const button = $('key' + (branch + 1))
+    const label = name + ' · ' + u.skillRank + ' ' + rank + '/' + r.treeSize
+    button.title = label
+    button.setAttribute('aria-label', label)
+    button.querySelector('.skill-rank').innerHTML =
+      '<i class="filled"></i>'.repeat(rank) + '<i></i>'.repeat(r.treeSize - rank)
+  })
+}
+let lastUltimateCd, crestBuffer
 function enter(battle) {
   oldBest = best
   game = battle
@@ -480,6 +497,12 @@ function enter(battle) {
   $('medal').innerHTML = crest
   $('ultimateCrest').innerHTML = crest
   lastUltimateCd = game.p.cd[2]
+  crestBuffer = null
+  if (window.AudioContext) {
+    const samples = renderCrestSound(game.g.id, r)
+    crestBuffer = new AudioBuffer({ length: samples.length, sampleRate: r.audio.crest.sampleRate })
+    crestBuffer.copyToChannel(samples, 0)
+  }
   $('actions').innerHTML = [
     [u.control[2][0], 'dash', u.dash],
     ...game.g.skills.map(([name, type], i) => [u.keys3[i], type, name]),
@@ -490,6 +513,12 @@ function enter(battle) {
         `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${spellIcon(i === 0 ? 'dashTrail' : i > u.keys3.length ? game.g.basicFX : type)}<span></span><kbd>${key || name}</kbd></button>`,
     )
     .join('')
+  if (!game.duel) {
+    game.g.skills.forEach((_, i) => {
+      $('key' + (i + 1)).insertAdjacentHTML('beforeend', '<small class="skill-rank" aria-hidden="true"></small>')
+    })
+    updateSkillRanks()
+  }
   for (let [i, el] of [...$('actions').children].entries()) {
     el.onpointerdown = (e) => {
       e.preventDefault()
@@ -533,16 +562,24 @@ function text(id, value) {
   if (el.textContent !== value) el.textContent = value
 }
 function showUltimateCrest() {
-  const { durationMs, opacity, fadeIn, fadeOutStart } = r.ultimateCrest
+  const { durationMs, opacity, fadeIn, fadeOutStart, startScale, peakScale } = r.ultimateCrest
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const scale = (n) => `scale(${reduced ? 1 : n})`
   $('ultimateCrest').firstElementChild.animate(
     [
-      { opacity: 0 },
-      { opacity, offset: fadeIn },
-      { opacity, offset: fadeOutStart },
-      { opacity: 0 },
+      { opacity: 0, transform: scale(startScale), easing: 'ease-out' },
+      { opacity, transform: scale(peakScale), offset: fadeIn, easing: 'ease-in-out' },
+      { opacity, transform: scale(1), offset: fadeOutStart, easing: 'ease-in-out' },
+      { opacity: 0, transform: scale(1) },
     ],
-    { duration: durationMs, easing: 'ease-out' },
+    durationMs,
   )
+  if (prefs.sound && crestBuffer && enableAudio()) {
+    const cue = ctx.createBufferSource()
+    cue.buffer = crestBuffer
+    cue.connect(ctx.destination)
+    cue.start()
+  }
 }
 function hud() {
   const { p, wave, clear, boss, rest, enemies, pending, level, need, xp, kills, g, banner } = game

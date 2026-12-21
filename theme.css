@@ -850,6 +850,29 @@ dialog > .outline {
   width: 98%;
   height: 98%;
 }
+#actions .skill-rank {
+  position: absolute;
+  bottom: calc(100% + 0.35em);
+  display: flex;
+  gap: 0.21em;
+  padding: 0.24em 0.32em;
+  border-radius: 2em;
+  background: #050b17e8;
+  box-shadow: 0 0 0 1px #bea57566;
+  font-size: inherit;
+  pointer-events: none;
+}
+.skill-rank i {
+  width: 0.55em;
+  height: 0.55em;
+  border: 1px solid #a8afbc;
+  border-radius: 50%;
+}
+.skill-rank .filled {
+  background: #ffcf68;
+  border-color: #fff0bc;
+  box-shadow: 0 0 0.36em #ffb337a8;
+}
 #actions kbd {
   position: absolute;
   bottom: -0.68em;
