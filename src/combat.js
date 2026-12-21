@@ -19,14 +19,6 @@ const move = (p, a, d) => {
 const angle = (p, q) => Math.atan2(q.x - p.x, q.z - p.z)
 const point = (p) => ({ x: p.x, z: p.z })
 const random = (arr) => arr[Math.floor(Math.random() * arr.length)]
-const shuffled = (arr) => {
-  let copy = [...arr]
-  for (let i = copy.length - 1; i > 0; i--) {
-    let j = Math.floor(Math.random() * (i + 1))
-    ;[copy[i], copy[j]] = [copy[j], copy[i]]
-  }
-  return copy
-}
 const nearest = (p, arr) => arr.reduce((best, e) => (!best || dist(p, e) < dist(p, best) ? e : best), null)
 const dec = (o, k, dt) => {
   o[k] = Math.max(0, (o[k] || 0) - dt)
@@ -64,6 +56,7 @@ export class Battle {
     }
     this.b = {}
     this.owned = []
+    this.mastery = this.g.skills.map(() => 0)
     this.enemies = []
     this.bullets = []
     this.pets = []
@@ -76,8 +69,18 @@ export class Battle {
     this.mode = 'run'
     this.begin()
   }
+  rank(branch) {
+    return this.mastery[branch] + this.owned.filter((n) => Math.floor(n / r.treeSize) === branch).length
+  }
+  get globalPower() {
+    return 1 + Math.max(0, this.level - 1 - this.g.tree.length) * r.mastery
+  }
   get mult() {
-    return (1 + r.levelPower * (this.level - 1)) * (1 + (this.b.master || 0))
+    return (1 + r.levelPower * (this.level - 1)) * this.globalPower
+  }
+  // hit() already includes globalPower. Add skill ranks to it without multiplying growth curves.
+  skillScale(branch, extra = 0) {
+    return 1 + ((this.mastery[branch] + extra) * r.skillMastery) / this.globalPower
   }
   get need() {
     return Math.floor(r.exp + (this.level - 1) * r.expRate)
@@ -152,12 +155,19 @@ export class Battle {
     return !this.owned.includes(i) && this.owned.filter((n) => n >= start && n < i).length >= r.unlock[i - start]
   }
   offer(reroll = false) {
-    const available = this.g.tree.map((_, i) => i).filter((i) => this.unlocked(i))
-    const fresh = shuffled(available.filter((i) => !reroll || !this.choices.includes(i)))
-    this.choices = [...fresh, ...shuffled(available.filter((i) => !fresh.includes(i)))].slice(0, r.choices)
-    if (!this.choices.length) this.choices = [-1]
+    // Keep one slot per skill. A finished branch always offers its own repeatable mastery.
+    let canReroll = false
+    this.choices = this.g.skills.map((_, branch) => {
+      const pool = Array.from({ length: r.treeSize }, (_, k) => branch * r.treeSize + k).filter((i) =>
+        this.unlocked(i),
+      )
+      if (!pool.length) return -1 - branch
+      if (pool.length === 1) return pool[0]
+      canReroll = true
+      return random(reroll ? pool.filter((i) => i !== this.choices[branch]) : pool)
+    })
     if (!reroll) {
-      this.rolls = available.length > r.choices ? r.rerolls : 0
+      this.rolls = canReroll ? r.rerolls : 0
       this.sound('level')
     } else this.rolls--
     this.mode = 'up'
@@ -167,7 +177,7 @@ export class Battle {
     this.xp -= this.need
     this.level++
     this.p.max += r.levelHp
-    if (i < 0) this.b.master = (this.b.master || 0) + r.mastery
+    if (i < 0) this.mastery[-1 - i]++
     else {
       const [, , key, value] = this.g.tree[i]
       this.b[key] = value
@@ -224,6 +234,7 @@ export class Battle {
       }
       if (e.brand) damage *= 1 + (b.branded || 0)
       if (id === 'dragon' && (element === 'fire' || element === 'wind')) {
+        if (e.brand) damage *= this.skillScale(0)
         if (e.mark && e.element !== element) {
           damage *= r.dragonBonus + (b.combo || 0)
           this.fx('dual', e, this.g.color, r.wolfRange, r.ringTime)
@@ -320,7 +331,7 @@ export class Battle {
       const el = wind ? 'wind' : id === 'snake' ? 'poison' : 'fire'
       const evolved = id === 'fox' && p.boost > 0
       const skin = evolved ? 'wildfire' : wind ? 'windBlade' : el === 'fire' ? 'ember' : 'fang'
-      const multiplier = evolved ? g.skills[2][4] * (1 + (b.ult || 0)) : 1
+      const multiplier = evolved ? g.skills[2][4] * (1 + (b.ult || 0)) * this.skillScale(2) : 1
       this.shoot(p.a, dmg * multiplier, el, {
         skin,
         evolved,
@@ -423,7 +434,16 @@ export class Battle {
       e.searTick -= dt
       if (e.searTick <= 0) {
         e.searTick += r.dotTick
-        this.hit(e, r.dotTick * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
+        this.hit(
+          e,
+          r.dotTick *
+            this.g.skills[1][7] *
+            (1 + (b.sear || 0)) *
+            this.skillScale(1, this.p.boost ? this.mastery[2] : 0),
+          '',
+          1,
+          true,
+        )
       }
       dec(e, 'sear', dt)
     }

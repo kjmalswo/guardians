@@ -133,6 +133,11 @@ function controls() {
       `<p>${u.hint}</p><p>${u.rule}</p>`,
   )
 }
+function masteryText(g, branch, current, next = false) {
+  const effect = u.masterEffects[g.skills[branch][1]] || u.masterDesc
+  const percent = (n) => '+' + Math.round(n * r.skillMastery * 100) + '%'
+  return effect + ' ' + percent(current) + (next ? ' → ' + percent(current + 1) : '')
+}
 function tree() {
   const g = all[selected]
   let stats = game
@@ -147,7 +152,7 @@ function tree() {
   <div class="columns">${g.branches
     .map(
       (branch, j) =>
-        `<section class="branch"><h3>${branch}</h3>${g.tree
+        `<section class="branch"><h3>${branch}${game ? ' · ' + game.rank(j) : ''}</h3>${g.tree
           .slice(j * r.treeSize, (j + 1) * r.treeSize)
           .map(([name, desc], k) => {
             let i = j * r.treeSize + k,
@@ -155,7 +160,9 @@ function tree() {
               locked = game ? !game.unlocked(i) : !!r.unlock[k]
             return `<div class="${owned ? 'owned' : locked ? 'locked' : ''}">${owned ? '✓ ' : locked ? '◇ ' : ''}${name}<small>${desc}</small></div>`
           })
-          .join('')}</section>`,
+          .join(
+            '',
+          )}${game?.mastery[j] ? `<div class="owned">${u.mastery} ×${game.mastery[j]}<small>${masteryText(g, j, game.mastery[j])}</small></div>` : ''}</section>`,
     )
     .join('')}</div><p>${u.levelHint}</p>`,
     true,
@@ -245,14 +252,17 @@ function lobby() {
 function level() {
   reset()
   const g = game.g
+  const globalBonus =
+    game.level > g.tree.length ? ' · ' + u.globalGrowth + ' +' + Math.round(r.mastery * 100) + '%' : ''
   show(
     'up',
     u.up,
-    `<p>${u.level} ${game.level + 1} · ${u.choose}</p><div class="columns">${game.choices
-      .map((i, n) => {
-        let [name, desc] = i < 0 ? [u.masterDesc, '+' + Math.round(r.mastery * 100) + '%'] : g.tree[i]
-        let j = Math.floor(i / r.treeSize)
-        return `<button class="levelcard" id="pick${n}">${i < 0 ? emblem(g) : spellIcon(g.skills[j][1])}<small>${g.branches[j] || u.mastery} · ${n + 1}</small><b>${name}</b><small>${desc}</small></button>`
+    `<p>${u.level} ${game.level + 1} · ${u.choose}${globalBonus}</p><div class="columns">${game.choices
+      .map((i, j) => {
+        const rank = game.rank(j)
+        const [name, desc] =
+          i < 0 ? [g.branches[j] + ' ' + u.mastery, masteryText(g, j, game.mastery[j], true)] : g.tree[i]
+        return `<button class="levelcard" id="pick${j}">${spellIcon(g.skills[j][1])}<small>${j + 1} · ${u.keys3[j]} · ${g.branches[j]} ${rank} → ${rank + 1}</small><b>${name}</b><small>${desc}</small></button>`
       })
       .join(
         '',
@@ -263,7 +273,7 @@ function level() {
   game.choices.forEach((i, n) =>
     button('pick' + n, () => {
       game.choose(i)
-      if (i >= 0) updateSkillRanks()
+      updateSkillRanks()
       hide()
       reset()
       if (game.mode === 'up') level()
@@ -470,13 +480,17 @@ async function prepare() {
 }
 function updateSkillRanks() {
   game.g.skills.forEach(([name], branch) => {
-    const rank = game.owned.filter((i) => Math.floor(i / r.treeSize) === branch).length
+    const rank = game.rank(branch)
     const button = $('key' + (branch + 1))
-    const label = name + ' · ' + u.skillRank + ' ' + rank + '/' + r.treeSize
+    const label = name + ' · ' + u.skillRank + ' ' + rank
     button.title = label
     button.setAttribute('aria-label', label)
-    button.querySelector('.skill-rank').innerHTML =
-      '<i class="filled"></i>'.repeat(rank) + '<i></i>'.repeat(r.treeSize - rank)
+    const marker = button.querySelector('.skill-rank')
+    marker.classList.toggle('mastered', rank > r.treeSize)
+    marker.innerHTML =
+      rank > r.treeSize
+        ? String(rank)
+        : '<i class="filled"></i>'.repeat(rank) + '<i></i>'.repeat(r.treeSize - rank)
   })
 }
 let lastUltimateCd, crestBuffer

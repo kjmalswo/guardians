@@ -32,7 +32,8 @@ export function castSkill(game, i, aim) {
   const { p, b, g } = game
   if (p.cd[i] || p.charge) return false
   const [, type, , , base, range, time, mod] = g.skills[i]
-  const power = base * (1 + ([b.first, b.second, b.ult][i] || 0))
+  const scale = game.skillScale(i, type === 'gale' && p.boost ? game.mastery[2] : 0)
+  const power = base * (1 + ([b.first, b.second, b.ult][i] || 0)) * scale
   const tech = g.tech
   const radius = range * (1 + ([b.mistRange || b.brandRange, b.zone, b.ultRange || b.lockRange][i] || 0))
   const origin = face(p, p.a)
@@ -104,13 +105,13 @@ export function castSkill(game, i, aim) {
         game,
         base,
         time + ((i === 0 ? b.scoutTime : b.twinTime) || 0),
-        1 + ((i === 0 ? b.vanguard : b.twins) || 0),
+        (1 + ((i === 0 ? b.vanguard : b.twins) || 0)) * scale,
       )
       pulse(r.clawSpan)
       break
     case 'packMoon':
       p.boost = time + (b.extend || 0)
-      for (const w of [...game.pets]) summon(game, 1, p.boost, w.power * (1 + (b.echoPower || 0)))
+      for (const w of [...game.pets]) summon(game, 1, p.boost, (w.power + scale - 1) * (1 + (b.echoPower || 0)))
       pulse(r.clawSpan)
       break
     case 'cyclone':
