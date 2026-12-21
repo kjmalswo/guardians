@@ -10,14 +10,6 @@ const paths = {
   tree: 'M12 2l3 3-3 3-3-3zM5 15l3 3-3 3-3-3zm14 0 3 3-3 3-3-3zm-7-7v3M5 15v-4h14v4m-7-4v10',
   close: 'M5 5l14 14M19 5 5 19',
   pause: 'M8 5v14M16 5v14',
-  ring: 'M3 13c-4-4 9-8 16-3 6 4-1 9-10 7-7-1-3-6 4-6 5 0 6 3 1 3m7-6-5-4m-9 15 5 2',
-  pool: 'M2 16q10 6 20 0M5 14q7 4 14 0M13 2C3 12 9 14 12 14s6-3 3-7l-2 2z',
-  nova: 'M12 1 14 8 20 4 16 10 23 12 16 14 20 20 14 16 12 23 10 16 4 20 8 14 1 12 8 10 4 4 10 8Z',
-  bolt: 'M15 2 4 14h7l-2 8L21 9h-8z',
-  storm: 'M2 7c3-5 20-5 20 0S5 12 5 8s13-2 11 0M5 12q15 6 15-1M7 16q9 4 11 0M10 20l4 2',
-  pack: 'M12 10Q3 15 5 19t7 0q9 4 7-2zM9 3q-4 2 0 5 3-2 0-5m6 0q4 2 0 5-3-2 0-5M3 8q-3 3 2 5 2-3-2-5m18 0q3 3-2 5-2-3 2-5',
-  fan: 'M3 21Q4 11 11 3L21 13Q14 19 3 21M7 17l9-9M6 12l2 2m4 4-2-2',
-  dash: 'M3 7h7m-9 5h6m-4 5h7M10 5l6 7-6 7m5-14 6 7-6 7',
 }
 export const icon = (type) =>
   `<svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[type]}"/></svg>`
@@ -42,3 +34,6 @@ export function sky() {
       `<i style="left:${Math.random() * 100}%;width:${1 + Math.random() * 2}px;height:${2 + Math.random() * 4}px;animation-duration:${7 + Math.random() * 14}s;animation-delay:-${Math.random() * 21}s"></i>`,
   )
 }
+
+export const spellIcon = (type) =>
+  `<img class="spell-art" alt="" src="${window.SCULTA_MODELS['fx_' + type].icon}">`

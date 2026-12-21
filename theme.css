@@ -487,9 +487,9 @@ h2 {
 .skill .symbol:before {
   background: radial-gradient(color-mix(in srgb, var(--deep) 26%, #090e18), #090e18);
 }
-.symbol svg {
-  width: 68%;
-  height: 68%;
+.symbol img {
+  width: 100%;
+  height: 100%;
 }
 kbd {
   font:
@@ -686,7 +686,7 @@ dialog > .outline {
   min-height: 205px;
   padding: 1.5em 0.75em;
 }
-.levelcard svg {
+.levelcard :is(svg, img) {
   margin: 0 auto 0.65em;
   width: 3em;
   height: 3em;
@@ -832,9 +832,9 @@ dialog > .outline {
   border-radius: 12%;
   color: var(--accent);
 }
-#actions svg {
-  width: 55%;
-  height: 55%;
+#actions img {
+  width: 98%;
+  height: 98%;
 }
 #actions kbd {
   position: absolute;
@@ -979,7 +979,7 @@ dialog > .outline {
     min-height: 0;
     padding: 12px;
   }
-  .levelcard svg {
+  .levelcard :is(svg, img) {
     float: left;
     width: 2.3em;
     height: 2.3em;
@@ -1050,7 +1050,7 @@ dialog > .outline {
     min-height: 0;
     padding: 8px;
   }
-  .levelcard svg {
+  .levelcard :is(svg, img) {
     width: 1.8em;
     height: 1.8em;
   }
@@ -1240,5 +1240,36 @@ dialog a.outline {
   }
   .online .stage {
     width: 24vw;
+  }
+}
+
+.spell-art {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
+#actions button.boosted {
+  border-color: var(--accent);
+  box-shadow: 0 0 1.25em var(--accent);
+}
+#actions button.boosted span {
+  color: var(--ivory);
+  background: linear-gradient(transparent 50%, #060915bd);
+  align-items: end;
+  padding-bottom: 0.6em;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .skills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .skill {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+  .skill > div {
+    align-items: center;
+    gap: 0.32em;
   }
 }

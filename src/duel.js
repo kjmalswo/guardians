@@ -73,6 +73,9 @@ const fields = [
   'stacks',
   'direction',
   'velocity',
+  'boost',
+  'brand',
+  'sear',
 ]
 export function packPlayer(p) {
   return [...fields.map((k) => quantize(p[k] || 0)), ...p.cd.map(quantize)]

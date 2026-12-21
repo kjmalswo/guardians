@@ -1,3 +1,4 @@
+import { castSkill, stepSpirit, stepPack, stepZones, wildfire } from './skills.js'
 const { rules: r, foes, guardians } = window.GAME_DB
 const tau = Math.PI * 2
 export const length = (x, z) => Math.hypot(x, z)
@@ -66,6 +67,8 @@ export class Battle {
     this.enemies = []
     this.bullets = []
     this.pets = []
+    this.orders = []
+    this.p.boost = 0
     this.zones = []
     this.effects = []
     this.time = this.kills = this.clear = this.xp = this.wave = this.rest = this.attackCount = this.shake = 0
@@ -86,10 +89,13 @@ export class Battle {
     return this.g.delay / (1 + (this.b.haste || 0))
   }
   get dashCD() {
-    return r.dashCD * (1 - (this.b.dash || 0))
+    return r.dashCD
   }
   cd(i) {
-    return this.g.skills[i][3] * (1 - (i === 0 ? this.b.quick || 0 : 0))
+    const { b, p, g } = this
+    const reduction = [b.quick, b.secondCD, b.ultCD][i] || 0
+    const surge = i === 1 && this.id === 'dragon' && p.boost ? g.skills[2][7] + (b.surge || 0) : 0
+    return g.skills[i][3] * (1 - reduction) * (1 - surge)
   }
   get basicPower() {
     return this.g.power * (1 + (this.b.basic || 0))
@@ -170,7 +176,6 @@ export class Battle {
         this.p.max += value
         this.p.hp += value
       }
-      if (key === 'eternal') this.summon(1, Infinity)
     }
     this.heal(this.p.max * r.levelHeal)
     this.mode = 'run'
@@ -185,20 +190,17 @@ export class Battle {
   hurt(power) {
     const p = this.p
     if (p.immune || p.hp <= 0) return
-    p.hp = Math.max(0, p.hp - power * (1 - (this.pets.length ? this.b.bond || 0 : 0)))
+    p.hp = Math.max(
+      0,
+      p.hp - power * (1 - (this.pets.length ? this.b.bond || 0 : p.boost ? this.b.shelter || 0 : 0)),
+    )
     p.immune = r.immune
     this.shake = r.shake
     this.sound('hurt')
     this.fx('hit', p, r.enemyColor)
     if (!p.hp) {
-      if (this.b.revive) {
-        this.heal(p.max * this.b.revive)
-        this.b.revive = 0
-        p.immune = r.reviveTime
-      } else {
-        this.mode = 'over'
-        this.sound('end')
-      }
+      this.mode = 'over'
+      this.sound('end')
     }
   }
   hit(e, damage, element = '', dose = 1, raw = false) {
@@ -207,24 +209,39 @@ export class Battle {
       id = this.id
     const crit = !raw && !e.duelist && Math.random() < r.crit + (b.crit || 0)
     if (!raw) {
-      if ((e.dot || e.slow) && b.marked) damage *= 1 + b.marked
-      if (id === 'dragon' && element) {
-        if (e.mark && e.element !== element) damage *= r.dragonBonus + (b.combo || 0)
+      if (element === 'brand') {
+        e.brand = this.g.skills[0][6] + (b.markTime || 0)
+        if (this.p.boost) e.brand = Math.max(e.brand, this.p.boost + (b.markTime || 0))
+        return
+      }
+      if (element === 'gale' && e.brand) {
+        if (!e.sear) e.searTick = r.dotTick
+        e.sear = this.g.skills[1][6] + (b.searTime || 0)
+      }
+      if (element === 'bite') {
+        element = 'frost'
+        if (this.p.boost) this.heal(this.g.skills[2][7] + (b.siphon || 0))
+      }
+      if (e.brand) damage *= 1 + (b.branded || 0)
+      if (id === 'dragon' && (element === 'fire' || element === 'wind')) {
+        if (e.mark && e.element !== element) {
+          damage *= r.dragonBonus + (b.combo || 0)
+          this.fx('dual', e, this.g.color, r.wolfRange, r.ringTime)
+        }
         e.mark = r.dragonMark
         e.element = element
       }
-      if (crit) damage *= r.critRatio + (b.critical || 0)
+      if (crit) damage *= r.critRatio
       if (element === 'fire') {
-        e.dot = r.burnTime + (b.duration || 0)
+        e.dot = r.burnTime
         e.stacks = 1
       }
       if (element === 'poison') {
-        e.dot = r.poisonTime + (b.duration || 0)
+        e.dot = r.poisonTime
         e.stacks = Math.min(r.poisonCap + (b.cap || 0), e.stacks + dose)
       }
-      if (element === 'frost') e.slow = r.slowTime + (b.duration || 0)
-      if (element === 'freeze') {
-        e.slow = r.slowTime + (b.duration || 0)
+      if (element === 'frost') e.slow = r.slowTime
+      if (element === 'jolt') {
         e.stun = (r.stun + (b.stun || 0)) * (e.kind === 'boss' ? r.bossResist : 1)
       }
       e.flash = r.flash
@@ -241,7 +258,7 @@ export class Battle {
     this.kills++
     this.xp += e.t.xp || r.expBoss
     this.fx('hit', e, color, e.size, r.sparkTime)
-    if (b.leech) this.heal(b.leech)
+
     if (e.kind === 'boss') {
       this.heal(this.p.max * r.bossHeal)
       this.shake = r.shake
@@ -254,7 +271,7 @@ export class Battle {
   area(p, radius, power, el = '', opts = {}) {
     if (!opts.quiet)
       this.fx(
-        'ring',
+        el === 'fire' ? 'spark' : 'venomHit',
         p,
         el === 'fire' ? guardians[0].color : el === 'wind' ? guardians[3].color : this.g.color,
         radius,
@@ -276,7 +293,7 @@ export class Battle {
     this.sound('hit')
     if (g.reach) {
       const range = g.reach * (1 + (b.reach || 0))
-      this.fx(g.claws ? 'claws' : 'slash', p, g.color, range, r.weaponLife, { a: p.a })
+      this.fx(g.basicFX, p, g.color, range, r.weaponLife, { a: p.a })
       const victims = this.targets().filter((e) =>
         g.claws
           ? touchesClaws(p, e, range, g.claws)
@@ -292,41 +309,41 @@ export class Battle {
             this.targets().filter((e) => !struck.has(e)),
           )
           if (!next || dist(last, next) > r.chainRange) break
-          this.hit(next, dmg * r.chainDamage * (1 + (b.chainPower || 0)))
+          this.hit(next, dmg * r.chainDamage)
           struck.add(next)
-          this.fx('line', last, g.color, 1, r.weaponLife, { end: point(next) })
+          this.fx('rush', last, g.color, 1, r.weaponLife, { end: point(next) })
           last = next
         }
-        if (b.third && this.attackCount % r.missiles === 0) this.area(p, range, dmg * b.third)
       }
     } else {
       const wind = id === 'hawk' || (id === 'dragon' && this.attackCount % 2 === 0)
       const el = wind ? 'wind' : id === 'snake' ? 'poison' : 'fire'
-      const split = b.split || (wind ? b.windSplit : 0) || 0
-      for (let i = -split / 2; i <= split / 2; i++) {
-        this.bullets.push({
-          ...point(p),
-          a: p.a + i * r.spread,
-          dmg: dmg * (i ? r.sideDamage : 1),
-          el,
-          life: r.shotRange / r.shotSpeed,
-          seen: new Set(),
-          radius: r.shotRadius * (1 + (wind ? b.width || 0 : 0)),
-          pierce: (wind ? g.pierce : 0) + (b.pierce || 0),
-          blast: el === 'fire' ? g.blast * (1 + (b.blast || 0)) : 0,
-        })
-      }
+      const evolved = id === 'fox' && p.boost > 0
+      const skin = evolved ? 'wildfire' : wind ? 'windBlade' : el === 'fire' ? 'ember' : 'fang'
+      const multiplier = evolved ? g.skills[2][4] * (1 + (b.ult || 0)) : 1
+      this.shoot(p.a, dmg * multiplier, el, {
+        skin,
+        evolved,
+        radius: r.shotRadius * (1 + (wind ? b.width || 0 : 0)),
+        pierce: (wind ? g.pierce : 0) + (b.pierce || 0),
+        blast: el === 'fire' && g.blast ? g.blast * (1 + (b.blast || 0)) : 0,
+      })
     }
   }
-  zone(pos, rad, dmg, duration, el, follow = false) {
-    this.zones.push({ ...point(pos), rad, dmg, el, life: duration, tick: 0, follow })
-  }
-  summon(n, time) {
-    for (let i = 0; i < n; i++)
-      this.pets.push({ ...move(point(this.p), (tau * i) / n, 1), life: time, a: 0, cd: 0 })
+  shoot(a, dmg, el, opts) {
+    this.bullets.push({
+      ...point(this.p),
+      a,
+      dmg,
+      el,
+      life: r.shotRange / r.shotSpeed,
+      radius: r.shotRadius,
+      seen: new Set(),
+      ...opts,
+    })
   }
   dash(direction) {
-    const { p, b } = this
+    const { p } = this
     if (p.dash || p.charge) return
     p.dash = this.dashCD
     p.charge = r.dashTime
@@ -335,74 +352,13 @@ export class Battle {
     p.strike = 0
     p.immune = Math.max(p.immune, r.dashTime + r.grace)
     this.sound('dash')
-    if (b.trail)
-      this.zone(p, r.dashArea, this.g.power * r.trailDamage, r.trailTime, this.id === 'snake' ? 'poison' : 'fire')
-    if (b.shock) this.area(p, r.dashArea, b.shock * this.g.power, this.id === 'wolf' ? 'frost' : '')
   }
   cast(i, aim) {
-    const { p, b, id, g } = this
-    if (p.cd[i] || p.charge) return
-    const [, type, , cd, base, rad, time, mod] = g.skills[i]
-    const damage = base * (1 + (i === 2 ? b.ult || 0 : i === 1 ? b.second || 0 : 0))
-    p.cd[i] = this.cd(i)
-    p.cast = r.spiritTime
-    this.sound('cast')
-    const el =
-      id === 'fox'
-        ? 'fire'
-        : id === 'wolf'
-          ? 'freeze'
-          : id === 'snake'
-            ? 'poison'
-            : id === 'cat'
-              ? 'freeze'
-              : 'wind'
-    if (!i) {
-      p.immune = Math.max(p.immune, b.guard || 0)
-      this.heal(p.max * ((b.heal || 0) + (id === 'wolf' ? mod : 0)))
-    }
-    if (type === 'bolt') {
-      p.charge = r.chargeTime
-      p.velocity = rad / r.chargeTime
-      p.direction = p.a
-      p.strike = damage
-      p.crossed = new Set()
-      p.immune = Math.max(p.immune, r.grace + r.chargeTime)
-    }
-    if (type === 'pack') this.summon(base + (b.pets || 0), time + (b.petTime || 0))
-    if (type === 'fan') {
-      this.fx('slash', p, guardians[0].color, rad, r.ringTime, { a: p.a, arc: r.fanArc })
-      this.area(p, rad, damage, 'fire', { arc: r.fanArc, quiet: true })
-    }
-    if (type === 'pool' || type === 'storm') {
-      const follow = type === 'storm'
-      const pos = follow ? p : clamp(move(point(p), p.a, Math.min(r.aimRange, dist(p, aim))))
-      this.zone(
-        pos,
-        rad * (1 + (!follow ? b.zone || 0 : 0)),
-        damage,
-        time + (b.extend || 0),
-        id === 'cat' ? '' : el,
-        follow,
-      )
-    }
-    if (type === 'ring' || type === 'nova') {
-      this.area(p, rad, damage, el, {
-        push: id === 'dragon' ? -r.push : r.push,
-        slow: id === 'snake',
-        dose: i === 0 ? mod : 1,
-        burst: id === 'snake' && i === 2 ? mod + (b.burst || 0) : 0,
-      })
-      if (type === 'nova') {
-        if (id === 'wolf') this.summon(1, time + (b.petTime || 0))
-        if (id === 'dragon' || b.echo) this.area(p, rad, damage * (b.echo || 1), 'fire')
-      }
-    }
-    if (i === 2) this.shake = r.shake
+    return castSkill(this, i, aim)
   }
   player(dt, input) {
     const { p } = this
-    for (const key of ['dash', 'immune', 'attack', 'swing', 'cast']) dec(p, key, dt)
+    for (const key of ['dash', 'immune', 'attack', 'swing', 'cast', 'boost']) dec(p, key, dt)
     p.cd = p.cd.map((t) => Math.max(0, t - dt))
     const dir = input.x || input.z ? Math.atan2(input.x, input.z) : null
     let aim = input.aim
@@ -413,16 +369,15 @@ export class Battle {
     if (p.charge) {
       const before = point(p)
       clamp(move(p, p.direction, p.velocity * Math.min(dt, p.charge)))
-      this.fx('line', before, this.g.color, 1, r.step, { end: point(p) })
+      this.fx(p.strike ? 'bolt' : 'dashTrail', before, this.g.color, 1, r.step, { end: point(p) })
       if (p.strike)
         for (const e of this.targets()) {
           if (dist(p, e) <= e.radius + r.boltWidth && !p.crossed.has(e)) {
-            this.hit(e, p.strike)
+            this.hit(e, p.strike, 'jolt')
             p.crossed.add(e)
           }
         }
       dec(p, 'charge', dt)
-      if (!p.charge && p.strike && this.b.landing) this.area(p, r.dashArea, this.g.power * this.b.landing)
     } else {
       if (dir !== null) {
         clamp(move(p, dir, this.speed * dt))
@@ -446,7 +401,15 @@ export class Battle {
       if (q.seen.has(e) || dist(q, e) > e.radius + q.radius) continue
       q.seen.add(e)
       if (q.blast) this.area(q, q.blast, q.dmg, q.el)
-      else this.hit(e, q.dmg, q.el, 1 + (this.b.dose || 0))
+      else this.hit(e, q.dmg, q.el)
+      this.fx(
+        q.el === 'fire' ? 'spark' : q.el === 'poison' ? 'venomHit' : 'windHit',
+        e,
+        this.g.color,
+        r.spellHeight,
+        r.spiritTrail,
+      )
+      if (q.evolved) wildfire(this, e, q.dmg)
       if (q.pierce-- <= 0) {
         q.life = 0
         break
@@ -455,7 +418,15 @@ export class Battle {
   }
   status(e, dt) {
     const b = this.b
-    for (const key of ['flash', 'slow', 'stun', 'mark', 'cd', 'special']) dec(e, key, dt)
+    for (const key of ['flash', 'slow', 'stun', 'mark', 'brand', 'cd', 'special']) dec(e, key, dt)
+    if (e.sear) {
+      e.searTick -= dt
+      if (e.searTick <= 0) {
+        e.searTick += r.dotTick
+        this.hit(e, r.dotTick * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
+      }
+      dec(e, 'sear', dt)
+    }
     if (e.dot) {
       e.dotTimer -= dt
       if (e.dotTimer <= 0) {
@@ -463,9 +434,7 @@ export class Battle {
         this.hit(
           e,
           r.dotTick *
-            (this.id === 'snake'
-              ? this.g.power * r.poisonRate * e.stacks * (1 + (b.tox || 0))
-              : r.fireDPS * (1 + (b.burn || 0))),
+            (this.id === 'snake' ? this.g.power * r.poisonRate * e.stacks * (1 + (b.tox || 0)) : r.fireDPS),
           '',
           1,
           true,
@@ -530,34 +499,10 @@ export class Battle {
   ordnance(dt) {
     for (const q of this.bullets) this.projectile(q, dt)
     this.bullets = this.bullets.filter((q) => q.life > 0)
-    for (const z of this.zones) {
-      if (z.follow) Object.assign(z, point(this.p))
-      z.life -= dt
-      z.tick -= dt
-      if (z.tick <= 0) {
-        z.tick += r.zoneTick
-        this.area(z, z.rad, z.dmg, z.el, { quiet: true, push: z.follow && this.id === 'hawk' ? r.push : 0 })
-        this.fx('ring', z, this.g.color, z.rad)
-      }
-      if (this.id === 'hawk' && !z.follow)
-        for (const e of this.targets())
-          if (dist(e, z) < z.rad)
-            move(e, angle(e, z), Math.min(dt * r.pull * (1 + (this.b.pull || 0)), dist(e, z)))
-    }
-    this.zones = this.zones.filter((z) => z.life > 0)
-    for (const pet of this.pets) {
-      pet.life -= dt
-      dec(pet, 'cd', dt)
-      const target = nearest(pet, this.targets()) || this.p
-      pet.a = angle(pet, target)
-      if (dist(pet, target) > r.wolfRange) move(pet, pet.a, dt * r.wolfSpeed * (1 + (this.b.petSpeed || 0)))
-      else if (!pet.cd && target !== this.p) {
-        this.hit(target, r.wolfDmg * (1 + (this.b.petPower || 0)), 'frost')
-        pet.cd = r.wolfRate / (1 + (this.b.petSpeed || 0))
-        this.fx('slash', pet, this.g.color, r.wolfRange, r.weaponLife, { a: pet.a })
-      }
-    }
-    this.pets = this.pets.filter((p) => p.life > 0)
+    stepSpirit(this, dt)
+    if (this.zones.length) stepZones(this, dt)
+    if (this.pets.length) stepPack(this, dt)
+    if (this.noticeTime) dec(this, 'noticeTime', dt)
   }
   step(dt, input) {
     if (this.mode !== 'run') return

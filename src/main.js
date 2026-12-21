@@ -1,4 +1,4 @@
-import { icon, emblem, sky } from './art.js'
+import { icon, emblem, sky, spellIcon } from './art.js'
 import { Battle } from './combat.js'
 import { connect } from './online.js'
 import { View } from './view.js'
@@ -104,7 +104,7 @@ function select(index) {
   )
   $('info').innerHTML =
     `<div class="title"><i></i><h2>${g.name}</h2><i></i></div><div class="attributes">${g.type}<em></em>${g.style}</div><p>${g.desc}</p>
-  <div class="skills">${g.skills.map(([name, type, desc, cd], i) => `<button class="skill"><span class="symbol">${icon(type)}</span><div><kbd>${u.keys3[i]}</kbd>${name}</div><span class="tip">${desc} · ${cd}${u.seconds}</span></button>`).join('')}</div>`
+  <div class="skills">${g.skills.map(([name, type, desc, cd], i) => `<button class="skill"><span class="symbol">${spellIcon(type)}</span><div><kbd>${u.keys3[i]}</kbd>${name}</div><span class="tip">${desc} · ${cd}${u.seconds}</span></button>`).join('')}</div>`
   for (const item of document.querySelectorAll('.skill')) item.onclick = () => tree()
 }
 function hide() {
@@ -247,7 +247,7 @@ function level() {
       .map((i, n) => {
         let [name, desc] = i < 0 ? [u.masterDesc, '+' + Math.round(r.mastery * 100) + '%'] : g.tree[i]
         let j = Math.floor(i / r.treeSize)
-        return `<button class="levelcard" id="pick${n}">${i < 0 ? emblem(g) : icon(g.skills[j][1])}<small>${g.branches[j] || u.mastery} · ${n + 1}</small><b>${name}</b><small>${desc}</small></button>`
+        return `<button class="levelcard" id="pick${n}">${i < 0 ? emblem(g) : spellIcon(g.skills[j][1])}<small>${g.branches[j] || u.mastery} · ${n + 1}</small><b>${name}</b><small>${desc}</small></button>`
       })
       .join(
         '',
@@ -421,13 +421,17 @@ function duelHud() {
   const status = (p, attacker) =>
     p.stun
       ? du.stun
-      : p.dot
-        ? attacker.id === 'snake'
-          ? du.poison + ' ×' + p.stacks
-          : du.flame
-        : p.slow
-          ? du.slow
-          : ''
+      : p.sear
+        ? du.flame
+        : p.brand
+          ? u.mark
+          : p.dot
+            ? attacker.id === 'snake'
+              ? du.poison + ' ×' + p.stacks
+              : du.flame
+            : p.slow
+              ? du.slow
+              : ''
   text('rank', du.self + ' · ' + g.name + '　' + status(p, rival.g))
   text('wave', clock)
   text(
@@ -444,6 +448,10 @@ function duelHud() {
   text('rivalHealth', Math.ceil(rival.hp) + ' / ' + rival.max)
   text('banner', countdown ? du.count + '  ' + Math.ceil(countdown) : du.fight)
   $('banner').style.opacity = countdown ? 1 : Math.max(0, 1 - game.time + duel.rules.countdown)
+  if (game.notice) {
+    text('banner', game.notice)
+    $('banner').style.opacity = 1
+  }
 }
 
 async function prepare() {
@@ -475,7 +483,7 @@ function enter(battle) {
   ]
     .map(
       ([key, type, name], i) =>
-        `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${icon(type)}<span></span><kbd>${key || name}</kbd></button>`,
+        `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${spellIcon(i === 0 ? 'dashTrail' : i > u.keys3.length ? game.g.basicFX : type)}<span></span><kbd>${key || name}</kbd></button>`,
     )
     .join('')
   for (let [i, el] of [...$('actions').children].entries()) {
@@ -546,11 +554,18 @@ function hud() {
           : '',
     )
     $('banner').style.opacity = Math.min(1, rest || banner)
+    if (game.noticeTime > 0) {
+      text('banner', game.notice)
+      $('banner').style.opacity = Math.min(1, game.noticeTime)
+    }
+    if (game.id === 'wolf') text('rank', $('rank').textContent + '　' + u.companions + ' ' + game.pets.length)
   }
   text('health', Math.ceil(p.hp) + ' / ' + p.max)
   ;[p.dash, ...p.cd].forEach((cd, i) => {
+    const active = i === u.keys3.length && p.boost > 0
+    $('key' + i).classList.toggle('boosted', active)
     const v = $('key' + i).querySelector('span'),
-      label = cd ? cd.toFixed(1) : ''
+      label = active ? p.boost.toFixed(1) : cd ? cd.toFixed(1) : ''
     if (v.textContent !== label) v.textContent = label
   })
 }

@@ -97,15 +97,33 @@ export class OnlineBattle {
     this.after = rival
     Object.assign(this.rival, rival)
     interpolate(this.rival, this.before, rival, 0)
+    this.notice = own[7]
     const groups = [[], [], []],
       next = new Map()
     for (const [owner, state] of [own, other].entries()) {
+      const avatar = owner ? this.rival : this.p
+      if (state[6]) {
+        const [x, z, a, moving, orbit] = state[6],
+          previous = avatar.spirit || { x, z, a }
+        const pose = {
+          x,
+          z,
+          a,
+          moving,
+          orbit,
+          from: { x: previous.x, z: previous.z, a: previous.a },
+          to: { x, z, a },
+        }
+        avatar.spirit = pose
+        next.set('spirit' + owner, pose)
+      } else avatar.spirit = null
       for (const [type, rows] of state.slice(2, 5).entries()) {
-        for (const [uid, x, z, value, el] of rows) {
+        for (const [uid, x, z, value, el, skin] of rows) {
           const id = owner + ':' + uid
           const obj = this.objects.get(id) || { x, z, a: value }
           obj.from = { x: obj.x, z: obj.z, a: obj.a }
           obj.to = { x, z, a: value }
+          obj.skin = skin
           obj.el = el
           obj.rad = value
           obj.hostile = !!owner
@@ -116,6 +134,7 @@ export class OnlineBattle {
       for (const [kind, x, z, color, rad, life, a, arc, text, crit, end] of state[5]) {
         this.effects.push({
           kind,
+          hostile: !!owner,
           x,
           z,
           color: owner && kind !== 'num' ? d.tint : color,

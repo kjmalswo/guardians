@@ -64,7 +64,7 @@ class Fighter extends Battle {
     }
     this.hits.length = 0
     e.stun = Math.min(d.stunLimit, e.stun || 0)
-    for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks']) opponent[k] = e[k] || 0
+    for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks', 'brand', 'sear']) opponent[k] = e[k] || 0
   }
   packet() {
     const xy = (o) => [(o.uid ??= ++this.uid), q(o.x), q(o.z)]
@@ -86,10 +86,20 @@ class Fighter extends Battle {
     return [
       this.seq,
       packPlayer(this.p),
-      this.bullets.map((b) => [...xy(b), q(b.a), b.el]),
-      this.zones.map((z) => [...xy(z), q(z.rad)]),
+      this.bullets.map((b) => [...xy(b), q(b.a), b.el, b.skin]),
+      this.zones.map((z) => [...xy(z), q(z.rad), z.el, z.skin]),
       this.pets.map((w) => [...xy(w), q(w.a)]),
       effects,
+      this.p.spirit
+        ? [
+            q(this.p.spirit.x),
+            q(this.p.spirit.z),
+            q(this.p.spirit.a),
+            +this.p.spirit.moving,
+            q(this.p.spirit.orbit),
+          ]
+        : null,
+      this.noticeTime ? this.notice : null,
     ]
   }
 }

@@ -82,7 +82,11 @@ class Rig:
 
 def characters(scene,pack,models):
     shapes=masters(scene)
+    import spellcraft
+    shapes.update(spellcraft.masters(scene))
     pack("masters",shapes)
+    for key,spell in spellcraft.build():
+        models['fx_'+key]={"rig":spell.groups,"icon":spellcraft.icon(key,spell,shapes)}
     for name in ('hero','fox','cat','wolf','hawk','snake','dragon'):
         rig=Rig()
         if name=='hero': warrior(rig)

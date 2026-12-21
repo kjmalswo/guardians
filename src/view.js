@@ -1,3 +1,4 @@
+import { MagicPass } from './magic.js'
 import {
   WebGLRenderer,
   Scene,
@@ -109,6 +110,7 @@ export class View {
         .filter((k) => k !== 'masters')
         .map((k) => decode(k)),
     )
+    this.magic = new MagicPass(this.scene, library)
     this.scene.add(new HemisphereLight(0xd9e8ff, 0xa286ba, 1.55))
     const sun = new DirectionalLight(0xffefcf, 2.1)
     sun.position.set(-5, 12, 7)
@@ -242,14 +244,22 @@ export class View {
   spirit(key, p, g, t, side) {
     const spirit = this.attach(key, g.id, true)
     const cast = p.cast / r.spiritTime
+    const pose = p.spirit
+    const active = pose && pose.moving
+    const height = active ? 1.25 + 0.31 * Math.sin(t * 12) : 1 + 0.14 * Math.sin(t * 3)
     spirit.position.set(
-      p.x - side * r.spiritOffset * 0.67,
-      p.cast ? 1.3 : 1 + 0.14 * Math.sin(t * 3),
-      p.z - side * r.spiritOffset * 0.78,
+      pose?.x ?? p.x - r.spiritOffset * r.spiritRestX,
+      height,
+      pose?.z ?? p.z - r.spiritOffset * r.spiritRestZ,
     )
-    spirit.rotation.y = Math.PI + p.a
+    spirit.rotation.y = Math.PI + (pose?.a ?? p.a)
+    spirit.rotation.z = active ? 0.14 * Math.sin(t * 9) : 0
+    spirit.rotation.x = active ? 0.12 * Math.cos(t * 14) : 0
     spirit.scale.setScalar(r.spiritScale + cast * r.spiritGlow)
     spirit.mat.opacity = r.spiritAlpha + cast * (1 - r.spiritAlpha)
+    if (side < 0) spirit.mat.emissive.set(duel.tint)
+    if (spirit.left) spirit.left.rotation.x = active ? 0.42 * Math.sin(t * 18) : 0
+    if (spirit.right) spirit.right.rotation.x = active ? -0.42 * Math.sin(t * 18) : 0
     if (spirit.tail) spirit.tail.rotation.y = 0.21 * Math.sin(t * 4)
     if (spirit.wingL) {
       spirit.wingL.rotation.z = Math.sin(t * 6) * 0.36
@@ -303,6 +313,7 @@ export class View {
         obj.mat.dispose()
         this.tracked.delete(key)
       }
+    this.magic.draw(game)
     this.renderer.render(this.scene, this.cam)
     this.draw(game)
   }
@@ -389,6 +400,7 @@ export class View {
       for (const pet of game.pets) ellipse(pet, 0.58, pet.hostile ? duel.tint : c)
     }
     for (const z of game.zones) {
+      if (z.skin) continue
       const zoneColor = z.hostile ? duel.tint : c
       ellipse(z, z.rad, zoneColor, 0.86, 2, 0.14)
       for (let j = 0; j < 4; j++)
@@ -424,26 +436,12 @@ export class View {
       else if (e.dot > 0 || e.slow > 0) orb(x, y + 10, s * 0.36, e.slow ? '#61d6ff' : guardians[0].color)
     }
     for (const q of game.bullets) {
-      const color = q.hostile
-        ? r.enemyColor
-        : q.el === 'wind'
-          ? guardians[3].color
-          : q.el === 'fire'
-            ? guardians[0].color
-            : c
-      const [x, y] = this.project(q, 0.85)
+      if (q.skin) continue
+      const color = r.enemyColor
+      const [x, y] = this.project(q, r.spellHeight)
       ctx.save()
       ctx.translate(x, y)
       ctx.rotate(-q.a)
-      if (q.el === 'wind') {
-        ctx.strokeStyle = color
-        ctx.shadowColor = color
-        ctx.shadowBlur = 12
-        ctx.lineWidth = 5
-        ctx.beginPath()
-        ctx.arc(0, -s * 0.48, s * 0.65, 0.49, Math.PI - 0.49)
-        ctx.stroke()
-      }
       orb(0, -s * 0.33, s * 0.37, color, 0.62)
       orb(0, 0, s * (q.hostile ? 0.57 : 0.51), color)
       ctx.restore()
@@ -453,42 +451,9 @@ export class View {
         h = 1 - a,
         [x, y] = this.project(f, 1)
       if (f.kind === 'ring') ellipse(f, f.rad * (1 - a * a), f.color, a, 1 + a * 5, a * 0.17)
-      if (f.kind === 'claws') {
-        // Draw in the same ground-plane frame as touchesClaws, including its foreshortening.
-        const { offsets, radius, height, core } = f.claws || game.g.claws
-        ctx.save()
-        ctx.translate(...this.project(f, height))
-        ctx.scale(s, s * Math.sin(r.tilt))
-        ctx.rotate(-f.a)
-        const start = f.rad * h * h * 0.85
-        const end = f.rad * Math.min(1, 0.73 + h * 2)
-        const blade = (offset, width, color, alpha) => {
-          ctx.beginPath()
-          ctx.moveTo(offset, start)
-          ctx.lineTo(offset - width, start + (end - start) * 0.67)
-          ctx.lineTo(offset, end)
-          ctx.lineTo(offset + width, start + (end - start) * 0.67)
-          ctx.closePath()
-          ctx.fillStyle = color
-          ctx.globalAlpha = alpha
-          ctx.fill()
-        }
-        ctx.globalCompositeOperation = 'lighter'
-        ctx.shadowColor = f.color
-        ctx.shadowBlur = s * radius
-        for (const offset of offsets) {
-          blade(offset, radius, f.color, a * 0.43)
-          blade(offset, radius * 0.46, f.color, a)
-          blade(offset, radius * 0.18, core, Math.sqrt(a))
-        }
-        ctx.restore()
-      }
-      if (f.kind === 'slash')
-        for (let j = 0; j < 3; j++)
-          ellipse(f, f.rad * (0.78 + j * 0.1), f.color, a, 4 - j, 0, f.a + (h - 0.5) * 0.51, f.arc || r.meleeArc)
       if (f.kind === 'num')
         label(x + h * 15, y - s * (0.93 + h), f.text, f.color, f.crit ? 22 : f.raw ? 12 : 16, Math.min(1, a * 3))
-      if (f.kind === 'line') line([x, y], this.project(f.end, 1), f.color, a * s * 0.24, a)
+
       if (f.kind === 'hit')
         for (let i = 0; i < r.sparkCount; i++) {
           const theta = (i * tau) / r.sparkCount
