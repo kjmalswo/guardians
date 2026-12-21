@@ -7,11 +7,14 @@ const { emptyInput, inputPacket } = await import('../src/duel.js')
 const { duel, guardians } = window.GAME_DB
 
 test('PvP · 초대 및 빠른 매칭 격리, 서버 판정, 기권과 연결 종료', { timeout: 15000 }, async (t) => {
-  const app = await createApp()
-  app.server.listen(0, '127.0.0.1')
-  await once(app.server, 'listening')
-  t.after(() => app.close())
-  const root = '127.0.0.1:' + app.server.address().port
+  let root = process.env.DUEL_TEST_HOST
+  if (!root) {
+    const app = await createApp()
+    app.server.listen(0, '127.0.0.1')
+    await once(app.server, 'listening')
+    t.after(() => app.close())
+    root = '127.0.0.1:' + app.server.address().port
+  }
   const client = async (kind, choice, code) => {
     const ws = new WebSocket('ws://' + root + '/duel')
     const backlog = [],

@@ -13,8 +13,12 @@ const paths = {
 }
 export const icon = (type) =>
   `<svg viewBox="0 0 24 24" fill="none" style="fill:none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[type]}"/></svg>`
-export const emblem = (g, large = false) =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true">${large ? `<defs><linearGradient x1="0" y1="0" x2=".27" y2="1" id="shine"><stop stop-color="#ffedbe"/><stop offset=".37" stop-color="${g.color}"/><stop offset="1" stop-color="${g.dark}"/></linearGradient></defs>` : ''}<path fill-rule="evenodd" stroke="${large ? g.color : 'none'}" stroke-width=".36" fill="${large ? 'url(#shine)' : 'currentColor'}" d="${g.glyph}"/></svg>`
+export function emblem({ crest, glyph }) {
+  const outline = crest.stroke
+    ? `stroke="${crest.stroke}" stroke-width="${crest.width}" stroke-linejoin="round"`
+    : ''
+  return `<svg viewBox="${crest.box}" aria-hidden="true"><path fill-rule="evenodd" fill="${crest.fill}" ${outline} d="${glyph}"/></svg>`
+}
 const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('')
 const diamond = (height, width) => `M0 -${height} L${width} 0 0 ${height} -${width} 0Z`
 export function sky() {

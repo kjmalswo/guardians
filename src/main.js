@@ -94,7 +94,7 @@ function select(index) {
     tile.classList.toggle('selected', i === selected)
     tile.setAttribute('aria-pressed', i === selected)
   }
-  $('sigil').innerHTML = emblem(g, true)
+  $('sigil').innerHTML = emblem(g)
   $('sigil').animate?.(
     [
       { transform: 'scale(.84)', opacity: 0.15 },
