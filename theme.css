@@ -682,7 +682,27 @@ dialog > .outline {
   color: var(--gold);
   margin-left: 7px;
 }
+.level-choice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+}
+.level-choice select {
+  background: #101d30;
+  color: var(--gold);
+  border: 1px solid #ab9266;
+  padding: 0.48em;
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+.levelcard .stack-total {
+  color: var(--gold);
+  margin-top: 0.36em;
+}
 .levelcard {
+  flex: 1;
   min-height: 205px;
   padding: 1.5em 0.75em;
 }

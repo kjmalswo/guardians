@@ -1,3 +1,4 @@
+import { decodeGuardian, guardianMaterial, poseGuardian } from './guardian.js'
 import { MagicPass } from './magic.js'
 import {
   WebGLRenderer,
@@ -28,19 +29,23 @@ const shade = new MeshBasicMaterial({ color: r.shadow, transparent: true, opacit
 const disk = new CircleGeometry(1, 40)
 const library = {}
 let masters
+async function inflate(base) {
+  const stream = new Blob([Uint8Array.from(atob(base), (c) => c.charCodeAt(0))])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
 export async function decode(name, data = window.SCULTA_MODELS[name]) {
+  if (data.lod) return (library[name] = await decodeGuardian(data, inflate))
   if (data.rig) {
-    // Only the master meshes are stored as vertex buffers. All seven rigs share them.
+    // Only the master meshes are stored as vertex buffers. Shared by the player and spells.
     const shapes = await (masters ??= decode('masters').then(Object.fromEntries))
     return (library[name] = Object.entries(data.rig).flatMap(([part, batches]) =>
       Object.entries(batches).map(([kind, instances]) => [part, shapes[kind], instances]),
     ))
   }
   const [entries, base] = data
-  const stream = new Blob([Uint8Array.from(atob(base), (c) => c.charCodeAt(0))])
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'))
-  const bytes = await new Response(stream).arrayBuffer()
+  const bytes = (await inflate(base)).buffer
   let offset = 0
   function read(Type, n) {
     const arr = new Type(bytes, offset, n)
@@ -65,7 +70,8 @@ export async function decode(name, data = window.SCULTA_MODELS[name]) {
 }
 export function model(name, material = stone) {
   const obj = new Group()
-  for (const [key, geo, instances] of library[name]) {
+  for (const [key, geo, instances, levels] of library[name]) {
+    if (levels) obj.levels = levels
     if (!instances) {
       obj[key] = new Mesh(geo, material)
       obj.add(obj[key])
@@ -176,14 +182,7 @@ export class View {
   }
   attach(key, name, ghost = false) {
     if (!this.tracked.has(key)) {
-      const mat = stone.clone()
-      if (ghost) {
-        mat.transparent = true
-        mat.depthWrite = true
-        mat.opacity = r.spiritAlpha
-        mat.emissive.set(this.g.color)
-        mat.emissiveIntensity = 0.12
-      }
+      const mat = window.SCULTA_MODELS[name].lod ? guardianMaterial(name, ghost) : stone.clone()
       const mesh = model(name, mat)
       mesh.mat = mat
       this.scene.add(mesh)
@@ -203,8 +202,12 @@ export class View {
   animate(key, name, p, size, t, run = 0) {
     const actor = this.attach(key, name)
     actor.position.set(p.x, 0, p.z)
-    actor.rotation.y = Math.PI + p.a
     actor.scale.setScalar(size)
+    if (actor.levels) {
+      poseGuardian(actor, t, p.a, true, 0, !!p.hostile, 2 * size * this.scale * this.dpr, true)
+      return
+    }
+    actor.rotation.y = Math.PI + p.a
     const walk = run ? Math.sin(run * 18) * 0.31 : 0
     if (actor.legL) {
       const stride = run ? Math.sin(run * r.gait) * r.stride : 0
@@ -246,25 +249,11 @@ export class View {
     const cast = p.cast / r.spiritTime
     const pose = p.spirit
     const active = pose && pose.moving
-    const height = active ? 1.25 + 0.31 * Math.sin(t * 12) : 1 + 0.14 * Math.sin(t * 3)
-    spirit.position.set(
-      pose?.x ?? p.x - r.spiritOffset * r.spiritRestX,
-      height,
-      pose?.z ?? p.z - r.spiritOffset * r.spiritRestZ,
-    )
-    spirit.rotation.y = Math.PI + (pose?.a ?? p.a)
-    spirit.rotation.z = active ? 0.14 * Math.sin(t * 9) : 0
-    spirit.rotation.x = active ? 0.12 * Math.cos(t * 14) : 0
-    spirit.scale.setScalar(r.spiritScale + cast * r.spiritGlow)
-    spirit.mat.opacity = r.spiritAlpha + cast * (1 - r.spiritAlpha)
-    if (side < 0) spirit.mat.emissive.set(duel.tint)
-    if (spirit.left) spirit.left.rotation.x = active ? 0.42 * Math.sin(t * 18) : 0
-    if (spirit.right) spirit.right.rotation.x = active ? -0.42 * Math.sin(t * 18) : 0
-    if (spirit.tail) spirit.tail.rotation.y = 0.21 * Math.sin(t * 4)
-    if (spirit.wingL) {
-      spirit.wingL.rotation.z = Math.sin(t * 6) * 0.36
-      spirit.wingR.rotation.z = -spirit.wingL.rotation.z
-    }
+    const size = r.spiritScale + cast * r.spiritGlow
+    spirit.position.x = pose?.x ?? p.x - r.spiritOffset * r.spiritRestX
+    spirit.position.z = pose?.z ?? p.z - r.spiritOffset * r.spiritRestZ
+    spirit.scale.setScalar(size)
+    poseGuardian(spirit, t, pose?.a ?? p.a, active || p.run, cast, side < 0, 2 * size * this.scale * this.dpr)
   }
   render(game, motion) {
     const { p, g, time: t } = game
@@ -302,7 +291,6 @@ export class View {
     for (const e of game.enemies) if (!e.spawn) this.animate(e, e.kind, e, e.size, t, e.wind || e.stun ? 0 : t)
     for (const w of game.pets) {
       this.animate(w, 'wolf', w, r.wolfSize, t, t)
-      if (w.hostile) this.tracked.get(w).mat.emissive.set(duel.tint)
     }
     for (const [key, obj] of this.tracked)
       if (!obj.alive) {

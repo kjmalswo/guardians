@@ -133,10 +133,12 @@ function controls() {
       `<p>${u.hint}</p><p>${u.rule}</p>`,
   )
 }
-function masteryText(g, branch, current, next = false) {
-  const effect = u.masterEffects[g.skills[branch][1]] || u.masterDesc
-  const percent = (n) => '+' + Math.round(n * r.skillMastery * 100) + '%'
-  return effect + ' ' + percent(current) + (next ? ' → ' + percent(current + 1) : '')
+function stackAmount(i, count) {
+  const key = game.g.tree[i][2]
+  const value = game.blessingValue(i, count)
+  if (r.stackSeconds.includes(key)) return +value.toFixed(2) + u.seconds
+  if (r.stackFlat.includes(key)) return +value.toFixed(2)
+  return +(value * 100).toFixed(2) + (r.stackPoints.includes(key) ? '%p' : '%')
 }
 function tree() {
   const g = all[selected]
@@ -158,11 +160,11 @@ function tree() {
             let i = j * r.treeSize + k,
               owned = game?.owned.includes(i),
               locked = game ? !game.unlocked(i) : !!r.unlock[k]
-            return `<div class="${owned ? 'owned' : locked ? 'locked' : ''}">${owned ? '✓ ' : locked ? '◇ ' : ''}${name}<small>${desc}</small></div>`
+            const count = game?.stacks[i] || 0
+            const extra = count > 1 ? `<small>${u.stackTotal} ${stackAmount(i, count)}</small>` : ''
+            return `<div class="${owned ? 'owned' : locked ? 'locked' : ''}">${owned ? '×' + count + ' ' : locked ? '◇ ' : ''}${name}<small>${desc}</small>${extra}</div>`
           })
-          .join(
-            '',
-          )}${game?.mastery[j] ? `<div class="owned">${u.mastery} ×${game.mastery[j]}<small>${masteryText(g, j, game.mastery[j])}</small></div>` : ''}</section>`,
+          .join('')}</section>`,
     )
     .join('')}</div><p>${u.levelHint}</p>`,
     true,
@@ -253,32 +255,55 @@ function level() {
   reset()
   const g = game.g
   const globalBonus =
-    game.level > g.tree.length ? ' · ' + u.globalGrowth + ' +' + Math.round(r.mastery * 100) + '%' : ''
+    game.level > g.tree.length ? ' · ' + u.globalGrowth + ' +' + Math.round(r.globalGrowth * 100) + '%' : ''
+  const card = (i, j) => {
+    const rank = game.rank(j)
+    const [name, desc] = g.tree[i]
+    const count = game.stacks[i]
+    const total = count
+      ? `<small class="stack-total">×${count} → ×${count + 1} · ${u.stackTotal} ${stackAmount(i, count)} → ${stackAmount(i, count + 1)}</small>`
+      : ''
+    return `${spellIcon(g.skills[j][1])}<small>${j + 1} · ${u.keys3[j]} · ${g.branches[j]} ${rank} → ${rank + 1}</small><b>${name}</b><small>${count ? u.stackBase + ' · ' : ''}${desc}</small>${total}`
+  }
+  const cards = game.choices.map((i, j) => {
+    let menu = ''
+    if (game.canStack(j)) {
+      const start = j * r.treeSize
+      const options = g.tree
+        .slice(start, start + r.treeSize)
+        .map(
+          ([name], k) =>
+            `<option value="${start + k}" ${start + k === i ? 'selected' : ''}>${name} ×${game.stacks[start + k]}</option>`,
+        )
+        .join('')
+      menu = `<select id="stack${j}" aria-label="${g.branches[j]} ${u.chooseStack}">${options}</select>`
+    }
+    return `<div class="level-choice">${menu}<button class="levelcard" id="pick${j}">${card(i, j)}</button></div>`
+  })
+  const hint = game.choices.some((i) => game.stacks[i]) ? u.stackHint : u.choose
   show(
     'up',
     u.up,
-    `<p>${u.level} ${game.level + 1} · ${u.choose}${globalBonus}</p><div class="columns">${game.choices
-      .map((i, j) => {
-        const rank = game.rank(j)
-        const [name, desc] =
-          i < 0 ? [g.branches[j] + ' ' + u.mastery, masteryText(g, j, game.mastery[j], true)] : g.tree[i]
-        return `<button class="levelcard" id="pick${j}">${spellIcon(g.skills[j][1])}<small>${j + 1} · ${u.keys3[j]} · ${g.branches[j]} ${rank} → ${rank + 1}</small><b>${name}</b><small>${desc}</small></button>`
-      })
-      .join(
-        '',
-      )}</div>${game.rolls ? `<button class="outline" id="roll">${u.reroll} (${game.rolls})</button>` : ''}`,
+    `<p>${u.level} ${game.level + 1} · ${hint}${globalBonus}</p><div class="columns">${cards.join('')}</div>${game.rolls ? `<button class="outline" id="roll">${u.reroll} (${game.rolls})</button>` : ''}`,
     false,
     true,
   )
-  game.choices.forEach((i, n) =>
-    button('pick' + n, () => {
-      game.choose(i)
+  game.choices.forEach((_, j) => {
+    const menu = $('stack' + j)
+    if (menu)
+      menu.onchange = () => {
+        const i = Number(menu.value)
+        game.choices[j] = i
+        $('pick' + j).innerHTML = card(i, j)
+      }
+    button('pick' + j, () => {
+      game.choose(game.choices[j])
       updateSkillRanks()
       hide()
       reset()
       if (game.mode === 'up') level()
-    }),
-  )
+    })
+  })
   if (game.rolls)
     button('roll', () => {
       game.offer(true)
@@ -684,7 +709,8 @@ function frame(now) {
 window.addEventListener('keydown', (e) => {
   if (busy || e.ctrlKey || e.metaKey || e.altKey) return
   if (modal.open) {
-    if (screen === 'up' && !e.repeat && e.code.startsWith('Digit')) $('pick' + (Number(e.key) - 1))?.click()
+    if (screen === 'up' && e.target.tagName !== 'SELECT' && !e.repeat && e.code.startsWith('Digit'))
+      $('pick' + (Number(e.key) - 1))?.click()
     return
   }
   if (!game) {

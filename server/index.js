@@ -18,6 +18,7 @@ const files = [
   'art/night.webp',
   'art/OFL.txt',
   'art/THREE-LICENSE.txt',
+  'art/MESHOPT-LICENSE.txt',
 ]
 const types = {
   html: 'text/html; charset=utf-8',

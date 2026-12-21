@@ -12,6 +12,6 @@ const html = text('index.html')
   .replace(
     '</body>',
     () =>
-      '<template id="licenses">' + text('art/OFL.txt') + text('node_modules/three/LICENSE') + '</template></body>',
+      '<template id="licenses">' + text('art/OFL.txt') + text('node_modules/three/LICENSE') + text('art/MESHOPT-LICENSE.txt') + '</template></body>',
   )
 writeFileSync(process.argv[2] || 'Guardians.html', html)

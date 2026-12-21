@@ -148,4 +148,9 @@ for i in range(16):
     a=2*pi*i/16
     slab('a07550',(sin(a)*1.36,cos(a)*1.36,.01),(.09,1.71,.034),(0,0,-i*22.5+21))
 bake('floor')
-pathlib.Path('art/models.js').write_text('window.SCULTA_MODELS='+json.dumps(models,separators=(',',':'))+';\n')
+# Keep the user-supplied, painted LOD meshes when rebuilding the Sculta assets.
+bundle = pathlib.Path('art/models.js')
+if bundle.exists():
+    previous = json.loads(bundle.read_text().split('=', 1)[1].strip().rstrip(';'))
+    models.update({k: v for k, v in previous.items() if isinstance(v, dict) and 'lod' in v})
+bundle.write_text('window.SCULTA_MODELS='+json.dumps(models,separators=(',',':'))+';\n')

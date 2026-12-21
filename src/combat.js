@@ -56,7 +56,7 @@ export class Battle {
     }
     this.b = {}
     this.owned = []
-    this.mastery = this.g.skills.map(() => 0)
+    this.stacks = this.g.tree.map(() => 0)
     this.enemies = []
     this.bullets = []
     this.pets = []
@@ -70,17 +70,23 @@ export class Battle {
     this.begin()
   }
   rank(branch) {
-    return this.mastery[branch] + this.owned.filter((n) => Math.floor(n / r.treeSize) === branch).length
-  }
-  get globalPower() {
-    return 1 + Math.max(0, this.level - 1 - this.g.tree.length) * r.mastery
+    const start = branch * r.treeSize
+    return this.stacks.slice(start, start + r.treeSize).reduce((a, b) => a + b, 0)
   }
   get mult() {
-    return (1 + r.levelPower * (this.level - 1)) * this.globalPower
+    const bonus = Math.max(0, this.level - 1 - this.g.tree.length) * r.globalGrowth
+    return (1 + r.levelPower * (this.level - 1)) * (1 + bonus)
   }
-  // hit() already includes globalPower. Add skill ranks to it without multiplying growth curves.
-  skillScale(branch, extra = 0) {
-    return 1 + ((this.mastery[branch] + extra) * r.skillMastery) / this.globalPower
+  blessingValue(i, count = this.stacks[i]) {
+    if (!count) return 0
+    const [, , key, value] = this.g.tree[i]
+    const limit = this.g.stackLimits?.[key] ?? r.stackLimits[key]
+    // The first pick retains its advertised value. Rate effects approach a safe limit.
+    if (!limit || count === 1) return count * value
+    return (limit * value * count) / (limit + value * (count - 1))
+  }
+  canStack(branch) {
+    return this.rank(branch) >= r.treeSize
   }
   get need() {
     return Math.floor(r.exp + (this.level - 1) * r.expRate)
@@ -155,13 +161,15 @@ export class Battle {
     return !this.owned.includes(i) && this.owned.filter((n) => n >= start && n < i).length >= r.unlock[i - start]
   }
   offer(reroll = false) {
-    // Keep one slot per skill. A finished branch always offers its own repeatable mastery.
     let canReroll = false
     this.choices = this.g.skills.map((_, branch) => {
-      const pool = Array.from({ length: r.treeSize }, (_, k) => branch * r.treeSize + k).filter((i) =>
-        this.unlocked(i),
-      )
-      if (!pool.length) return -1 - branch
+      const start = branch * r.treeSize
+      if (this.canStack(branch)) {
+        if (reroll) return this.choices[branch]
+        const counts = this.stacks.slice(start, start + r.treeSize)
+        return start + counts.indexOf(Math.max(...counts))
+      }
+      const pool = Array.from({ length: r.treeSize }, (_, k) => start + k).filter((i) => this.unlocked(i))
       if (pool.length === 1) return pool[0]
       canReroll = true
       return random(reroll ? pool.filter((i) => i !== this.choices[branch]) : pool)
@@ -173,19 +181,18 @@ export class Battle {
     this.mode = 'up'
   }
   choose(i) {
-    if (this.mode !== 'up' || !this.choices.includes(i)) return
+    if (this.mode !== 'up' || !Number.isInteger(i) || !this.g.tree[i]) return
+    if (!this.choices.includes(i) && !this.canStack(Math.floor(i / r.treeSize))) return
     this.xp -= this.need
     this.level++
     this.p.max += r.levelHp
-    if (i < 0) this.mastery[-1 - i]++
-    else {
-      const [, , key, value] = this.g.tree[i]
-      this.b[key] = value
-      this.owned.push(i)
-      if (key === 'health') {
-        this.p.max += value
-        this.p.hp += value
-      }
+    const [, , key, value] = this.g.tree[i]
+    if (!this.stacks[i]) this.owned.push(i)
+    this.stacks[i]++
+    this.b[key] = this.blessingValue(i)
+    if (key === 'health') {
+      this.p.max += value
+      this.p.hp += value
     }
     this.heal(this.p.max * r.levelHeal)
     this.mode = 'run'
@@ -234,7 +241,6 @@ export class Battle {
       }
       if (e.brand) damage *= 1 + (b.branded || 0)
       if (id === 'dragon' && (element === 'fire' || element === 'wind')) {
-        if (e.brand) damage *= this.skillScale(0)
         if (e.mark && e.element !== element) {
           damage *= r.dragonBonus + (b.combo || 0)
           this.fx('dual', e, this.g.color, r.wolfRange, r.ringTime)
@@ -331,7 +337,7 @@ export class Battle {
       const el = wind ? 'wind' : id === 'snake' ? 'poison' : 'fire'
       const evolved = id === 'fox' && p.boost > 0
       const skin = evolved ? 'wildfire' : wind ? 'windBlade' : el === 'fire' ? 'ember' : 'fang'
-      const multiplier = evolved ? g.skills[2][4] * (1 + (b.ult || 0)) * this.skillScale(2) : 1
+      const multiplier = evolved ? g.skills[2][4] * (1 + (b.ult || 0)) : 1
       this.shoot(p.a, dmg * multiplier, el, {
         skin,
         evolved,
@@ -434,16 +440,7 @@ export class Battle {
       e.searTick -= dt
       if (e.searTick <= 0) {
         e.searTick += r.dotTick
-        this.hit(
-          e,
-          r.dotTick *
-            this.g.skills[1][7] *
-            (1 + (b.sear || 0)) *
-            this.skillScale(1, this.p.boost ? this.mastery[2] : 0),
-          '',
-          1,
-          true,
-        )
+        this.hit(e, r.dotTick * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
       }
       dec(e, 'sear', dt)
     }

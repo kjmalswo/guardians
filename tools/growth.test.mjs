@@ -6,50 +6,53 @@ import { Battle } from '../src/combat.js'
 
 const { guardians, rules } = window.GAME_DB
 
-test('계열별 무한 숙련 · 집중 투자, 재선택, 누적 경험치와 소환 위력', () => {
+test('계열별 축복 재선택과 중첩, 누적 경험치, 높은 단계의 안전한 감소율', () => {
   const game = new Battle(
-    guardians.findIndex((g) => g.id === 'wolf'),
+    guardians.findIndex((g) => g.id === 'fox'),
     () => {},
   )
-  function upgrade(branch) {
+  function pick(i) {
     game.xp = game.need
     game.offer()
-    const rank = game.rank(branch)
-    game.choose(game.choices[branch])
-    assert.equal(game.rank(branch), rank + 1)
+    game.choose(i ?? game.choices[0])
   }
-  for (let k = 0; k < rules.treeSize; k++) upgrade(0)
-  game.offer()
-  const before = game.choices
-  game.offer(true)
-  assert.equal(game.choices[0], before[0])
-  assert.notEqual(game.choices[1], before[1])
-  assert.notEqual(game.choices[2], before[2])
-  upgrade(0)
-  assert.deepEqual(game.mastery, [1, 0, 0])
-  assert.equal(game.rank(1), 0)
-  for (const branch of [1, 2]) {
-    for (let k = 0; k < rules.treeSize; k++) upgrade(branch)
-  }
-  assert.equal(new Set(game.owned).size, game.g.tree.length)
-  game.mastery[2] = 999
-  game.level = 1 + game.owned.length + game.mastery.reduce((a, b) => a + b)
+  for (let k = 0; k < rules.treeSize; k++) pick()
+  assert(game.canStack(0))
+  assert(!game.canStack(1))
+  const blessing = (key) => game.g.tree.findIndex((row) => row[2] === key)
+  const fans = blessing('fans'),
+    pierce = blessing('fanPierce')
   game.xp = game.need * 3
   game.offer()
-  assert.equal(game.rolls, 0)
-  const previous = game.mult * game.skillScale(2)
-  game.choose(game.choices[2])
+  game.choices[0] = fans
+  const before = game.choices
+  game.offer(true)
+  assert.equal(game.choices[0], fans)
+  assert.notEqual(game.choices[1], before[1])
+  assert.notEqual(game.choices[2], before[2])
+  game.choose(game.choices[1] + rules.treeSize * 3)
+  assert.equal(game.rank(1), 0)
+  game.choose(fans)
   assert.equal(game.mode, 'up')
-  assert.equal(game.rank(2), rules.treeSize + 1000)
-  assert(game.mult * game.skillScale(2) > previous)
-  game.choose(game.choices[1])
-  assert.equal(game.owned.length, game.g.tree.length)
-  assert.deepEqual(game.mastery, [1, 1, 1000])
+  game.choose(pierce)
+  assert.equal(game.owned.length, rules.treeSize)
+  assert.equal(game.rank(0), rules.treeSize + 2)
+  assert.equal(game.stacks[fans], 2)
+  assert.equal(game.stacks[pierce], 2)
+  assert.equal(game.stacks[blessing('basic')], 1)
   game.cast(0, game.p)
-  game.cast(1, game.p)
-  game.cast(2, game.p)
-  assert.equal(game.pets.length, 2 * (game.g.skills[0][4] + game.g.skills[1][4]))
-  assert(game.pets[0].power > 1 + game.b.vanguard)
-  assert(game.pets[1].power > 1 + game.b.twins)
-  assert(game.pets.at(-1).power > game.pets[1].power * (1 + game.b.echoPower))
+  assert.equal(game.bullets.length, game.g.skills[0][7] + 2 * game.g.tree[fans][3])
+  assert.equal(game.bullets[0].pierce, 2 * game.g.tree[pierce][3])
+  for (const [index, g] of guardians.entries()) {
+    const battle = new Battle(index, () => {})
+    g.tree.forEach(([, , key, value], i) => {
+      assert.equal(battle.blessingValue(i, 1), value)
+      const high = battle.blessingValue(i, 1000)
+      assert(high > battle.blessingValue(i, 2))
+      assert(Number.isFinite(high))
+      battle.b[key] = high
+    })
+    battle.p.boost = 1
+    g.skills.forEach((_, i) => assert(battle.cd(i) > 0))
+  }
 })

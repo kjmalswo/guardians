@@ -4,15 +4,16 @@
 
 WASD로 무사를 움직이고, 마우스로 조준한 뒤 왼쪽 버튼으로 공격합니다. Space는 대시, Shift · E · R은 수호신 스킬, Esc는 일시 정지입니다. 전투 전에 스킬에 마우스를 올리거나 성장 트리를 열어 상세 정보를 확인할 수 있습니다. 터치 화면에서는 왼쪽 조이스틱과 오른쪽 버튼을 사용하며 가까운 적을 조준합니다.
 
-처치 경험치로 레벨을 올리고 세 계열에서 축복을 조합하세요. 매 레벨에 Shift, E, R 계열별로 한 장씩 제시됩니다. 한 계열의 축복 5개를 모으면 다른 계열의 진행도와 관계없이 해당 스킬의 숙련을 무한히 올릴 수 있습니다. 하단 원은 축복 수를, 6단계부터는 숫자가 총 강화 단계를 보여 줍니다. 성장 기록은 이번 전투에만 적용됩니다. 보스가 반복 등장하며 마지막으로 돌파한 웨이브를 브라우저에 기록합니다.
+처치 경험치로 레벨을 올리고 세 계열에서 축복을 조합하세요. 매 레벨에 Shift, E, R 계열별로 한 장씩 제시됩니다. 한 계열의 축복 5개를 모으면 다른 계열의 진행도와 관계없이 목록에서 원하는 기존 축복을 골라 횟수 제한 없이 중첩할 수 있습니다. 성장 트리에는 축복별 중첩 수와 누적 효과가 표시됩니다. 재사용 시간, 피해 감소 등 일부 효과는 한계에 가까워질수록 증가 폭이 작아집니다. 하단 원은 축복 수를, 6단계부터는 숫자가 총 강화 단계를 보여 줍니다. 성장 기록은 이번 전투에만 적용됩니다. 보스가 반복 등장하며 마지막으로 돌파한 웨이브를 브라우저에 기록합니다.
 
 ## 개발
 
 - 게임 콘텐츠와 밸런스는 `game-db.js`의 `window.GAME_DB`에서 관리합니다.
 - Node.js 24에서 `npm ci` 후 `npm run build`로 `src/` 소스를 `game.js`에 묶습니다. `npm test`는 수호신 데이터와 스킬 연결 및 모델 형식을 확인합니다.
 - `npm run offline`으로 리소스를 포함한 단일 파일 `Guardians.html`을 생성합니다.
-- 모델은 Python과 NumPy, sculta-3d@0.4.7을 설치한 뒤 `python tools/sculpt.py`로 다시 생성합니다. 무사와 수호신은 `tools/spirits.py`에서 Sculta로 만든 단면 메시를 관절별로 배치합니다. 공유 메시와 각 부품의 변환 정보, 적과 경기장의 GLB 정점 데이터를 `art/models.js`에 저장합니다.
-- 한글 제목 글꼴은 Debian의 fonts-noto-cjk와 fonttools를 설치하고 `sh tools/font.sh`로 갱신합니다. Three.js 및 Noto Serif CJK 라이선스는 `art/`에 있습니다.
+- 모델은 Python과 NumPy, sculta-3d@0.4.7을 설치한 뒤 `python tools/sculpt.py`로 다시 생성합니다. 무사는 `tools/spirits.py`에서 Sculta로 만든 단면 메시를 관절별로 배치합니다. 공유 메시와 각 부품의 변환 정보, 적과 경기장의 GLB 정점 데이터를 `art/models.js`에 저장합니다.
+- 수호신은 제공받은 6개 GLB를 사용합니다. 배포용 메시가 이미 포함되어 있습니다. 원본을 다시 가공하려면 `node tools/pack-guardians.mjs 원본폴더 출력폴더`를 사용합니다. 원본 파일명은 각 수호신의 영문 ID와 같습니다. Node.js와 Python·NumPy가 필요합니다. 출력 폴더에는 정적 채색 GLB가 생성되고 게임의 `art/models.js`에는 meshoptimizer로 압축한 세 단계의 메시가 저장됩니다. `src/guardian.js`가 인게임 동작과 화면에 투영된 크기에 따른 LOD 전환을 처리합니다.
+- 한글 제목 글꼴은 Debian의 fonts-noto-cjk와 fonttools를 설치하고 `sh tools/font.sh`로 갱신합니다. Three.js, meshoptimizer 및 Noto Serif CJK 라이선스는 `art/`에 있습니다.
 
 ## 1대1 대인전
 
