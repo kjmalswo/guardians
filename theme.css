@@ -840,6 +840,9 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
   touch-action: none;
   overflow: hidden;
 }
+html:has(#play:not([hidden])) {
+  touch-action: pan-x pan-y;
+}
 #play {
   cursor: crosshair;
   background: #080d18;

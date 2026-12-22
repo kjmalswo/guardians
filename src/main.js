@@ -814,7 +814,17 @@ function joystick(e) {
   stick.style.transform = `translate(${joy.x - joy.homeX}px,${joy.y - joy.homeY}px)`
   stick.firstElementChild.style.transform = `translate(${x}px,${y}px)`
 }
-$('play').addEventListener('contextmenu', (e) => e.preventDefault())
+const play = $('play')
+play.addEventListener('contextmenu', (e) => e.preventDefault())
+// Safari can start a native gesture across separate controls. Keep pointer
+// events for the stick and buttons, and allow single-finger menu scrolling.
+function preventPinch(e) {
+  if (play.hidden || !e.cancelable || (e.touches && e.touches.length < 2)) return
+  e.preventDefault()
+}
+for (const type of ['touchstart', 'touchmove', 'gesturestart', 'gesturechange']) {
+  document.addEventListener(type, preventPinch, { capture: true, passive: false })
+}
 canvas.onpointerdown = (e) => {
   if (game?.mode !== 'run' || e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
