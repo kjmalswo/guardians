@@ -54,13 +54,15 @@ function save() {
   } catch {}
 }
 const held = new Set()
+const firing = new Set()
+const stick = $('joystick')
 let input, mouse, touch, joy
 function reset() {
   held.clear()
   mouse = null
-  joy = null
+  firing.clear()
+  centerStick()
   touch = false
-  $('joystick').firstElementChild.style.transform = ''
   input = { x: 0, z: 0, dash: false, skills: [], aim: null, fire: false }
 }
 reset()
@@ -582,7 +584,7 @@ function enter(battle) {
   ]
     .map(
       ([key, type, name], i) =>
-        `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${spellIcon(i === 0 ? 'dashTrail' : i > u.keys3.length ? game.g.basicFX : type)}<span></span><kbd>${key || name}</kbd></button>`,
+        `<button id="key${i}" title="${name}" aria-label="${name}" class="${key ? '' : 'manual'}">${spellIcon(i === 0 ? 'dashTrail' : i > u.keys3.length ? game.g.basicFX : type)}<span></span><kbd>${i === 0 ? `<b class="dash-key">${key}</b><b class="dash-label">${name}</b>` : key || name}</kbd></button>`,
     )
     .join('')
   if (!game.duel) {
@@ -593,23 +595,16 @@ function enter(battle) {
   }
   for (let [i, el] of [...$('actions').children].entries()) {
     el.onpointerdown = (e) => {
-      if (e.button !== 0) return
+      if (game.mode !== 'run' || e.button !== 0) return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
+      if (e.pointerType === 'touch') touch = true
       if (i === 0) input.dash = true
       else if (i <= u.keys3.length) input.skills.push(i - 1)
-      else {
-        input.fire = true
-        input.tap = true
-        touch = true
-      }
+      else startFiring(e)
       flushDuelInput()
     }
-    if (i > u.keys3.length)
-      el.onlostpointercapture = () => {
-        input.fire = false
-        flushDuelInput()
-      }
+    if (i > u.keys3.length) el.onlostpointercapture = releasePointer
   }
   view.resize()
   last = performance.now()
@@ -782,15 +777,42 @@ window.addEventListener('resize', () => {
   }
 })
 const canvas = $('world')
+function centerStick() {
+  joy = null
+  stick.style.transform = ''
+  stick.firstElementChild.style.transform = ''
+}
+function startFiring(e) {
+  firing.add(e.pointerId)
+  input.fire = input.tap = true
+}
+function releasePointer(e) {
+  if (joy?.id === e.pointerId) {
+    centerStick()
+    input.x = input.z = 0
+  } else if (firing.delete(e.pointerId)) input.fire = firing.size > 0
+  else return
+  flushDuelInput()
+}
+matchMedia('(orientation: portrait)').addEventListener('change', () => {
+  if (joy || firing.size) {
+    reset()
+    flushDuelInput()
+  }
+})
 function joystick(e) {
-  let x = e.clientX - joy.x,
-    y = e.clientY - joy.y,
-    d = Math.max(1, Math.hypot(x, y) / r.stick)
-  x /= d
-  y /= d
-  input.x = x / r.stick
-  input.z = y / r.stick
-  $('joystick').firstElementChild.style.transform = 'translate(' + x + 'px,' + y + 'px)'
+  const dx = e.clientX - joy.x, dy = e.clientY - joy.y
+  const distance = Math.hypot(dx, dy)
+  const scale = Math.max(1, distance / joy.travel)
+  const x = dx / scale, y = dy / scale
+  // Follow long swipes so a small reversal immediately changes direction.
+  joy.x = e.clientX - x
+  joy.y = e.clientY - y
+  const active = distance > joy.travel * r.stick.deadZone
+  input.x = active ? x / joy.travel : 0
+  input.z = active ? y / joy.travel : 0
+  stick.style.transform = `translate(${joy.x - joy.homeX}px,${joy.y - joy.homeY}px)`
+  stick.firstElementChild.style.transform = `translate(${x}px,${y}px)`
 }
 $('play').addEventListener('contextmenu', (e) => e.preventDefault())
 canvas.onpointerdown = (e) => {
@@ -798,17 +820,24 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId)
   if (e.pointerType === 'touch') {
     touch = true
-    const b = $('joystick').getBoundingClientRect()
     if (e.clientX < innerWidth / 2) {
-      joy = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: e.pointerId }
+      if (joy) return
+      const b = stick.getBoundingClientRect()
+      const homeX = b.x + b.width / 2, homeY = b.y + b.height / 2
+      const inside = Math.hypot(e.clientX - homeX, e.clientY - homeY) <= b.width / 2
+      joy = {
+        id: e.pointerId, homeX, homeY,
+        x: inside ? homeX : e.clientX,
+        y: inside ? homeY : e.clientY,
+        travel: Math.max(1, b.width * r.stick.travel),
+      }
       joystick(e)
       flushDuelInput()
       return
     }
   }
   mouse = { x: e.clientX, y: e.clientY }
-  input.fire = true
-  input.tap = true
+  startFiring(e)
   flushDuelInput()
 }
 canvas.onpointermove = (e) => {
@@ -819,14 +848,7 @@ canvas.onpointermove = (e) => {
     touch = false
   }
 }
-canvas.onlostpointercapture = (e) => {
-  if (joy?.id === e.pointerId) {
-    joy = null
-    input.x = input.z = 0
-    $('joystick').firstElementChild.style.transform = ''
-  } else input.fire = false
-  flushDuelInput()
-}
+canvas.onlostpointercapture = releasePointer
 document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = u[el.dataset.t]))
 $('tiles').innerHTML = all
   .map((g) => `<button style="--tint:${g.color}" class="tile">${emblem(g)}${g.name}</button>`)

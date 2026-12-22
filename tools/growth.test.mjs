@@ -136,8 +136,21 @@ test('늑대 · 재사용 시 누적 소환, 무리 전체 복제와 개별 만�
   }
   const first = wolf.pets[0]
   assert(first.life < wolf.pets.at(-3).life)
+  Object.assign(first, { x: 8, z: -4, a: 0 })
   wolf.cast(2, wolf.p)
   assert.equal(wolf.pets.length, 72)
+  const echoes = wolf.pets.slice(36)
+  for (const [i, { x, z, a }] of echoes.entries()) {
+    const source = wolf.pets[i]
+    assert.deepEqual([x, z, a], [source.x, source.z, source.a])
+  }
+  const { splitTime, splitDistance } = wolf.g.tech
+  wolf.ordnance(splitTime / 2)
+  assert(echoes[0].x > 8 && echoes[0].x < 8 + splitDistance)
+  assert.equal(echoes[0].z, -4)
+  wolf.ordnance(splitTime / 2)
+  assert.equal(echoes[0].x, 8 + splitDistance)
+  assert.equal(echoes[0].z, -4)
   wolf.ordnance(wolf.p.boost)
   assert.equal(wolf.pets.length, 36)
   assert.equal(wolf.pets[0], first)

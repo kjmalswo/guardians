@@ -1040,6 +1040,7 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
 #actions span:empty {
   display: none;
 }
+#actions .dash-label,
 #actions .manual,
 #joystick {
   display: none;
@@ -1241,40 +1242,99 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
   .card-top b { font-size: 1.1em; }
   .card-benefit strong { font-size: 1.65em; }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (hover: none) {
+  #hud {
+    --key-size: clamp(46px, 15.5vw, 66px);
+    --key-gap: clamp(8px, 2.4vw, 14px);
+    --stick-size: clamp(96px, 29vw, 142px);
+    --pad-bottom: calc(env(safe-area-inset-bottom) + clamp(24px, 4vh, 48px));
+    --pad-side: clamp(10px, 4vw, 36px);
+  }
   #actions {
+    display: grid;
+    grid-template-columns: repeat(3, var(--key-size));
+    gap: calc(var(--key-gap) + 6px) var(--key-gap);
+    align-items: center;
+    justify-items: center;
     left: auto;
-    right: 3%;
-    bottom: 7%;
+    right: calc(env(safe-area-inset-right) + var(--pad-side));
+    bottom: var(--pad-bottom);
     transform: none;
-    gap: 5px;
-    align-items: end;
-    font-size: clamp(10px, 1.55vw, 16px);
+    font-size: clamp(10px, calc(var(--key-size) * .2), 13px);
+  }
+  #actions button {
+    width: var(--key-size);
+    height: var(--key-size);
+    border-radius: 24%;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 70ms, filter 70ms;
+  }
+  #actions button > * { pointer-events: none; }
+  #actions button:active {
+    transform: scale(.92);
+    filter: brightness(1.5);
+  }
+  #actions #key0 {
+    grid-area: 2 / 1 / 3 / 3;
+    width: calc(var(--key-size) * 1.1);
+    height: calc(var(--key-size) * 1.1);
+    border-radius: 50%;
   }
   #actions .manual {
     display: grid;
-    width: 5em;
-    height: 5em;
+    grid-area: 2 / 3 / 3 / 4;
+    justify-self: end;
+    width: calc(var(--key-size) * 1.32);
+    height: calc(var(--key-size) * 1.32);
     border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: radial-gradient(#263853, #081326);
   }
+  #actions .dash-key { display: none; }
+  #actions .dash-label { display: inline; }
+  #actions kbd { bottom: -7px; padding: 1px 5px; }
+  #actions #key0 img, #actions .manual img { width: 80%; height: 80%; }
   #joystick {
     display: grid;
     place-items: center;
     position: absolute;
-    bottom: 7%;
-    left: 6%;
-    width: 98px;
-    height: 98px;
+    bottom: var(--pad-bottom);
+    left: calc(env(safe-area-inset-left) + var(--pad-side));
+    width: var(--stick-size);
+    height: var(--stick-size);
     border-radius: 50%;
-    background: #111a2a99;
-    border: 1px solid #fffc;
+    background: radial-gradient(#111a2a4d 35%, #111a2a99 68%);
+    border: 2px solid #ffefd5a6;
+    box-shadow: inset 0 0 0 5px #111a2a66, 0 2px 10px #0005;
   }
   #joystick i {
-    height: 40px;
-    width: 40px;
+    height: 38%;
+    width: 38%;
     border-radius: 50%;
-    background: #dfc69788;
+    background: radial-gradient(at 40% 30%, #fff2ce, #c69e60b8);
+    box-shadow: 0 2px 8px #0009;
   }
+  #play:not([hidden]) ~ #update {
+    bottom: calc(env(safe-area-inset-bottom) + clamp(196px, 54vw, 272px));
+  }
+}
+@media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (hover: none) {
+  #hud {
+    --key-size: clamp(46px, 14vh, 66px);
+    --key-gap: clamp(8px, 2.8vh, 14px);
+    --stick-size: clamp(100px, 31vh, 148px);
+    --pad-bottom: calc(env(safe-area-inset-bottom) + clamp(18px, 5vh, 44px));
+    --pad-side: clamp(18px, 4vw, 50px);
+  }
+  #play:not([hidden]) ~ #update {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: 32vw;
+    font-size: 12px;
+  }
+}
+@media (pointer: coarse) {
   .vitals {
     width: 33vw;
     font-size: 11px;
@@ -1486,8 +1546,6 @@ dialog a.outline {
   #play:not(.online) .stage { left: 66%; max-width: 28vw; width: 28vw; }
   #play.online .stage { left: 48%; }
   .online #hud #opponent { width: 26vw; }
-  #actions { font-size: clamp(9px, 2.55vw, 12px); }
-  #joystick { width: 20vw; height: 20vw; left: 3%; }
 }
 @media (max-height: 620px) and (orientation: landscape) {
   .skills { padding-block: 0.45em; }

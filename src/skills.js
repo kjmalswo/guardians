@@ -34,13 +34,23 @@ function send(game, action) {
 function summon(game, n, life, power, echo = false) {
   const start = game.pets.length
   for (let k = 0; k < n; k++) {
-    const a = game.p.a + (tau * k) / n + (tau * start) / (n + start)
+    const source = echo && game.pets[k]
+    const a = source ? source.a : game.p.a + (tau * k) / n + (tau * start) / (n + start)
     const pet = {
-      ...offset(game.p, a, r.wolfRange),
+      ...(source ? pos(source) : offset(game.p, a, r.wolfRange)),
       a,
       life,
-      power: echo ? game.pets[k].power * power : power,
+      power: source ? source.power * power : power,
       cd: 0,
+    }
+    if (source) {
+      const { splitDistance, splitTime } = game.g.tech
+      // Split perpendicular to the wolf's heading, choosing the inner side near a wall.
+      const side = a + (k % 2 ? -1 : 1) * Math.PI / 2
+      let end = offset(source, side, splitDistance)
+      if (Math.hypot(end.x, end.z) > r.arena) end = offset(source, side, -splitDistance)
+      const scale = Math.max(1, Math.hypot(end.x, end.z) / r.arena)
+      pet.split = { start: pos(source), end: { x: end.x / scale, z: end.z / scale }, left: splitTime }
     }
     game.pets.push(pet)
     game.fx('lone', pet, game.g.color, r.wolfRange, r.spellDuration)
@@ -416,11 +426,21 @@ export function stepPack(game, dt) {
     w.life -= dt
     if (w.life <= 0) continue
     w.cd = Math.max(0, w.cd - dt)
+    let chase = dt
+    if (w.split) {
+      const split = w.split
+      chase = Math.max(0, dt - split.left)
+      split.left = Math.max(0, split.left - dt)
+      Object.assign(w, mix(split.start, split.end, 1 - (split.left / g.tech.splitTime) ** 2))
+      if (!split.left) delete w.split
+    }
     const target = closest(enemies, w) || p
-    const dest = offset(target, (tau * i) / game.pets.length, g.tech.flank)
-    const d = dist(dest, w)
-    w.a = angle(w, target)
-    if (d > 0) Object.assign(w, mix(w, dest, Math.min(1, (dt * speed) / d)))
+    if (chase > 0) {
+      const dest = offset(target, (tau * i) / game.pets.length, g.tech.flank)
+      const d = dist(dest, w)
+      w.a = angle(w, target)
+      if (d > 0) Object.assign(w, mix(w, dest, Math.min(1, (chase * speed) / d)))
+    }
     if (target !== p && target.hp > 0 && !w.cd && dist(w, target) <= r.wolfRange + target.radius) {
       game.hit(target, r.wolfDmg * w.power, 'bite')
       w.cd = r.wolfRate / (1 + (p.boost ? b.petSpeed || 0 : 0))
