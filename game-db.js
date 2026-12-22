@@ -4,13 +4,11 @@ window.GAME_DB = {
     "timeoutMs": 8000,
     "saveSchema": 1,
     "note": {
-      "id": "10",
-      "title": "전투와 축복 조정",
+      "id": "11",
+      "title": "고양이 기본 공격 상향",
       "changes": [
-        "지속 시간이 재사용 시간 이상이면 해당 지속 시간 축복 제외",
-        "여우 산화가 가까운 적에게 여러 발 적중",
-        "늑대 선봉 소환 지속 3초, 재사용 11초",
-        "보스 위치와 방향을 금색 왕관으로 표시"
+        "전류 피해가 기본 공격의 38%에서 48%로 증가",
+        "전류 확산 거리 4.4 → 4.7"
       ]
     }
   },
@@ -301,8 +299,8 @@ window.GAME_DB = {
     "wolfSize": 0.59,
     "dragonBonus": 1.15,
     "dragonMark": 3,
-    "chainRange": 4.4,
-    "chainDamage": 0.38,
+    "chainRange": 4.7,
+    "chainDamage": 0.48,
     "recoil": 0.31,
     "stun": 0.6,
     "aimRange": 8,
