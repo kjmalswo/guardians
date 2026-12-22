@@ -1,3 +1,4 @@
+import { SHIFT, E, R } from './damage.js'
 // The same world-space choreography drives combat and the rendered guardian.
 const { rules: r, ui } = window.GAME_DB
 const tau = 2 * Math.PI
@@ -31,7 +32,8 @@ function send(game, action) {
   if (!game.motion || ['cast', 'home'].includes(game.motion.type)) game.motion = action
   else if (['rush', 'frenzy', 'dive', 'orbit'].includes(action.type)) game.orders.push(action)
 }
-function summon(game, n, life, power, echo = false) {
+function summon(game, slot, n, life, power) {
+  const echo = slot === R
   const start = game.pets.length
   for (let k = 0; k < n; k++) {
     const source = echo && game.pets[k]
@@ -40,6 +42,7 @@ function summon(game, n, life, power, echo = false) {
       ...(source ? pos(source) : offset(game.p, a, r.wolfRange)),
       a,
       life,
+      slot,
       power: source ? source.power * power : power,
       cd: 0,
     }
@@ -105,13 +108,13 @@ export function castSkill(game, i, aim) {
       game.shoot(p.a, power, type, { skin: type, radius: tech.netRadius, life: range / r.shotSpeed, pierce: 0 })
       break
     case 'loom':
-      for (const e of inRange) game.hit(e, power, type)
+      for (const e of inRange) game.hit(e, power, type, E)
       pulse()
       break
     case 'eclipseWeb':
       for (const e of enemies)
         if (e.web) {
-          game.hit(e, power, type)
+          game.hit(e, power, type, R)
           game.fx(type, e, g.color, e.radius + range, r.spellDuration)
         }
       break
@@ -162,6 +165,7 @@ export function castSkill(game, i, aim) {
     case 'pair':
       summon(
         game,
+        i === 0 ? SHIFT : E,
         base,
         time + ((i === 0 ? b.scoutTime : b.twinTime) || 0),
         1 + ((i === 0 ? b.vanguard : b.twins) || 0),
@@ -171,7 +175,7 @@ export function castSkill(game, i, aim) {
     case 'packMoon':
       p.boost = time + (b.extend || 0)
       // Only the wolves already present when R was pressed have a matching echo.
-      summon(game, game.pets.length, p.boost, 1 + (b.echoPower || 0), true)
+      summon(game, R, game.pets.length, p.boost, 1 + (b.echoPower || 0))
       pulse(r.clawSpan)
       break
     case 'cyclone':
@@ -205,6 +209,7 @@ export function castSkill(game, i, aim) {
         quiet: true,
         push: r.push,
         slow: true,
+        source: SHIFT,
         dose: mod + (b.mistDose || 0),
       })
       pulse()
@@ -226,7 +231,7 @@ export function castSkill(game, i, aim) {
       break
     }
     case 'rupture':
-      game.area(p, radius, power, 'poison', { quiet: true, push: r.push, burst: mod + (b.burst || 0) })
+      game.area(p, radius, power, 'poison', { quiet: true, source: R, push: r.push, burst: mod + (b.burst || 0) })
       pulse()
       break
     case 'brand':
@@ -236,12 +241,12 @@ export function castSkill(game, i, aim) {
         p.boost = time + (b.extend || 0)
         p.cd[1] *= 1 - mod - (b.surge || 0)
       }
-      for (const enemy of global ? enemies : inRange) game.hit(enemy, 0, 'brand')
+      for (const enemy of global ? enemies : inRange) game.hit(enemy, 0, 'brand', global ? R : SHIFT)
       pulse(global ? r.arena : radius)
       break
     }
     case 'gale':
-      for (const enemy of inRange) game.hit(enemy, power, 'gale')
+      for (const enemy of inRange) game.hit(enemy, power, 'gale', E)
       pulse()
       break
   }
@@ -257,7 +262,7 @@ function flightHit(game, a, b, m) {
     const t = len ? Math.min(1, Math.max(0, ((e.x - a.x) * dx + (e.z - a.z) * dz) / len)) : 0
     if (dist(e, mix(a, b, t)) > e.radius + game.g.tech.width * (1 + (game.b.flightWidth || 0))) continue
     m.seen.add(e)
-    game.hit(e, m.power * (m.phase ? 1 + (game.b.returnPower || 0) : 1), 'wind')
+    game.hit(e, m.power * (m.phase ? 1 + (game.b.returnPower || 0) : 1), 'wind', SHIFT)
   }
 }
 function trail(game, kind, from, to) {
@@ -307,7 +312,7 @@ export function stepSpirit(game, dt) {
         const phase = ((angle(p, e) - start + tau * 2) % tau) / tau
         if (m.seen.has(e) || dist(p, e) > m.radius + e.radius || phase > reach) continue
         m.seen.add(e)
-        game.hit(e, m.power, 'fire')
+        game.hit(e, m.power, 'fire', E)
         game.heal(b.orbitHeal || 0)
         game.fx('spark', e, g.color, r.wolfRange, r.spiritTrail)
       }
@@ -349,7 +354,7 @@ export function stepSpirit(game, dt) {
       if (t < 1) break
       trail(game, 'rush', m.from, end)
       game.fx('claws', offset(target, dir, -r.clawSpan / 2), g.color, r.clawSpan, r.weaponLife, { a: dir })
-      game.hit(target, m.power)
+      game.hit(target, m.power, '', E)
       m.elapsed -= m.interval
       m.index++
       m.from = end
@@ -363,7 +368,7 @@ export function stepSpirit(game, dt) {
     m.from ??= pos(prev)
     pose = face(mix(m.from, q, Math.min(1, m.elapsed / g.tech.pounce)), a + Math.PI)
     if (m.elapsed >= g.tech.pounce && m.next < m.time && t >= m.next && e.hp > 0) {
-      game.hit(e, m.power)
+      game.hit(e, m.power, '', R)
       m.next += m.mod / (1 + (b.furious || 0))
       m.swipes++
       game.fx('frenzy', e, g.color, r.clawSpan, r.weaponLife, { a: a + (m.swipes % 2 ? Math.PI / 2 : 0) })
@@ -387,7 +392,7 @@ export function wildfire(game, victim, dmg) {
       last,
     )
     if (!next || dist(last, next) > radius * (1 + (b.spreadRange || 0))) break
-    game.hit(next, dmg * g.tech.jumpPower, 'fire')
+    game.hit(next, dmg * g.tech.jumpPower, 'fire', R)
     trail(game, 'wildfire', last, next)
     game.fx('spark', next, g.color, r.wolfRange, r.spellDuration)
     seen.add(next)
@@ -406,7 +411,7 @@ export function stepZones(game, dt) {
       if (z.speed) {
         for (const e of game.targets())
           if (dist(e, z) <= z.rad + e.radius) {
-            game.hit(e, z.dmg, 'wind')
+            game.hit(e, z.dmg, 'wind', E)
             const q = offset(
               e,
               z.a,
@@ -417,7 +422,12 @@ export function stepZones(game, dt) {
             e.z = q.z / ratio
           }
       } else
-        game.area(z, z.rad, z.dmg, z.el, { quiet: true, push: z.follow ? r.push : 0, dose: 1 + (b.poolDose || 0) })
+        game.area(z, z.rad, z.dmg, z.el, {
+          quiet: true,
+          source: z.follow ? R : E,
+          push: z.follow ? r.push : 0,
+          dose: 1 + (b.poolDose || 0),
+        })
     }
   }
   game.zones = game.zones.filter((z) => z.life > 0)
@@ -446,7 +456,7 @@ export function stepPack(game, dt) {
       if (d > 0) Object.assign(w, mix(w, dest, Math.min(1, (chase * speed) / d)))
     }
     if (target !== p && target.hp > 0 && !w.cd && dist(w, target) <= r.wolfRange + target.radius) {
-      game.hit(target, r.wolfDmg * w.power, 'bite')
+      game.hit(target, r.wolfDmg * w.power, 'bite', w.slot ?? SHIFT)
       w.cd = r.wolfRate / (1 + (p.boost ? b.petSpeed || 0 : 0))
       game.fx('frostSlash', w, g.color, r.wolfRange, r.weaponLife, { a: w.a })
     }

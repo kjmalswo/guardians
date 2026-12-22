@@ -1,4 +1,5 @@
 import { bound, emptyInput, inputPacket, unpackPlayer, walkSpeed, safeRadius } from './duel.js'
+import { emptyDamage } from './damage.js'
 const {
   duel: { net, rules: d },
   rules: r,
@@ -68,6 +69,8 @@ export class OnlineBattle {
     this.enemies = []
     this.p = {}
     this.rival = {}
+    this.damageBySkill = emptyDamage()
+    this.rivalDamage = emptyDamage()
     this.rivalKey = {}
     this.objects = new Map()
     this.shake = this.time = this.seq = this.latency = this.lastSend = this.lastPing = 0
@@ -145,6 +148,11 @@ export class OnlineBattle {
     Object.assign(this.rival, { x, z, a })
     track(this.rival, rival.x, rival.z, rival.a, span)
     this.notice = own[7]
+    if (own[9] && other[9]) {
+      this.damageBySkill = own[9]
+      this.rivalDamage = other[9]
+      this.damageChanged = true
+    }
     const groups = [[], [], []],
       next = new Map()
     for (const [owner, state] of [own, other].entries()) {

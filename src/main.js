@@ -2,6 +2,7 @@ import { rankDisplay, bonusText, blessingPreview } from './blessings.js'
 import { startUltimate } from './ultimate.js'
 import { saveUpdate, readUpdate, consumeUpdate, watchRelease, unreadNotes, showNotes } from './releases.js'
 import { icon, emblem, sky, spellIcon } from './art.js'
+import { damageChart } from './damage-chart.js'
 import { Battle } from './combat.js'
 import { connect } from './online.js'
 import { renderCrestSound } from './crest-audio.js'
@@ -273,7 +274,7 @@ function pause() {
   show(
     'pause',
     u.pause,
-    `<p>${u.wave} ${game.wave} · ${u.kills} ${game.kills}</p><button class="primary" id="resume">${u.resume}</button>` +
+    `<p>${u.wave} ${game.wave} · ${u.kills} ${game.kills}</p>${damageChart(game)}<button class="primary" id="resume">${u.resume}</button>` +
       ['tree', 'keys', 'settings', 'back']
         .map((k) => `<button class="outline" id="p-${k}">${u[k === 'tree' ? 'build' : k]}</button>`)
         .join(''),
@@ -350,6 +351,7 @@ function over() {
     'over',
     u.over,
     `<h3>${game.clear > oldBest ? u.record : u.score} · ${game.clear}</h3><p>${u.best} ${best}　${u.kills} ${game.kills}　${u.level} ${game.level}</p>
+  ${damageChart(game)}
   <button class="primary" id="retry">${u.retry}</button><button id="return" class="outline">${u.back}</button>`,
     false,
   )
@@ -447,6 +449,7 @@ async function queue(kind, code = '') {
           du[outcome],
           `<h3>${game.g.name} · ${game.rival.g.name}</h3>
         <p>${du[reason]} · ${Math.ceil(game.p.hp)} / ${Math.ceil(game.rival.hp)}</p>
+        ${damageChart(game)}
         <button class="primary" id="again">${du.again}</button>
         <button class="outline" id="return">${u.back}</button>`,
           false,
@@ -483,13 +486,18 @@ function concede() {
   show(
     'concede',
     du.quit,
-    `<p>${du.confirm}</p><button id="stay" class="primary">${du.return}</button>
+    `<div id="live-damage">${damageChart(game)}</div>
+    <p>${du.confirm}</p><button id="stay" class="primary">${du.return}</button>
     <button id="leave" class="outline">${du.quit}</button>`,
   )
   button('stay', goBack)
   button('leave', () => session?.leave())
 }
 function duelHud() {
+  if (screen === 'concede' && game.damageChanged) {
+    $('live-damage').innerHTML = damageChart(game)
+    game.damageChanged = false
+  }
   const { p, g, rival, remaining, countdown, latency } = game
   const seconds = Math.ceil(remaining),
     clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')

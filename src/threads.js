@@ -1,3 +1,4 @@
+import { E, R } from './damage.js'
 // Sweep a projectile segment against circular hitboxes. The front edge of the
 // nearest hitbox wins, independent of the order in which enemies spawned.
 export function firstContact(q, travel, enemies) {
@@ -83,7 +84,7 @@ export function stepThreads(game, e, dt) {
     dot.tick += part
     dot.life -= part
     if (dot.tick >= r.dotTick || !dot.life) {
-      game.hit(e, dot.damage * dot.tick, '', 1, true)
+      game.hit(e, dot.damage * dot.tick, '', key === 'bind' ? E : R, 1, true)
       dot.tick = 0
     }
     if (!dot.life) e[key] = null

@@ -35,6 +35,7 @@ export function createLobby() {
     if (!matches.delete(room)) return
     for (const ws of room.clients) {
       ws.room = null
+      if (ws.skippedState) send(ws, room.game.snapshot())
       send(ws, ['end', winner, reason])
       clients.delete(ws)
       ws.close()
@@ -49,16 +50,21 @@ export function createLobby() {
     const urgent = room.urgent
     room.urgent = false
     room.lastSent = room.game.tick
+    const includeDamage = room.game.players.some((f) => f.damageChanged) || room.clients.some((ws) => ws.skippedState)
     let data
     for (const ws of room.clients) {
       // Skip periodic positions behind a pending frame. Keep room for input ACKs and hits.
       const pending = ws.bufferedAmount ?? 0
-      if (ws.readyState !== WebSocket.OPEN || pending >= net.queueBytes || (pending && !urgent)) continue
-      data ??= JSON.stringify(room.game.snapshot())
+      ws.skippedState = pending >= net.queueBytes || (pending > 0 && !urgent)
+      if (ws.readyState !== WebSocket.OPEN || ws.skippedState) continue
+      data ??= JSON.stringify(room.game.snapshot(includeDamage))
       ws.send(data)
     }
     // Expire transient effects even when both sockets are congested.
-    if (!data) for (const fighter of room.game.players) fighter.effects.length = 0
+    for (const fighter of room.game.players) {
+      if (!data) fighter.effects.length = 0
+      fighter.damageChanged = false
+    }
   }
   function tick() {
     const now = performance.now(),

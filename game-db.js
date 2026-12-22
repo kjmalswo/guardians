@@ -49,6 +49,7 @@ window.GAME_DB = {
     "pick": "선택",
     "reroll": "다시 뽑기",
     "passive": "기본 공격",
+    "damageTotal": "누적 피해",
     "seconds": "초",
     "loading": "수호신과 연결 중…",
     "error": "3D 그래픽을 시작할 수 없습니다. 하드웨어 가속을 켜고 최신 브라우저로 다시 시도하세요.",
@@ -540,6 +541,7 @@ window.GAME_DB = {
       "hp": 96,
       "speed": 7.5,
       "power": 14,
+      "basicCrit": 0.15,
       "delay": 0.219,
       "reach": 4.35,
       "claws": {
@@ -673,7 +675,7 @@ window.GAME_DB = {
       "basicFX": "windBlade",
       "tech": {
         "width": 1.32,
-        "knock": 0.88
+        "knock": 0.968
       }
     },
     {
@@ -778,6 +780,7 @@ window.GAME_DB = {
       "hp": 121,
       "speed": 6.05,
       "power": 32,
+      "basicCrit": 0.2,
       "delay": 0.46,
       "basic": "성각 찌르기",
       "basicDesc": "앞쪽으로 길고 뾰족한 삼각형 범위를 뿔로 찌릅니다.",

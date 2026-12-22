@@ -1,4 +1,5 @@
 import { Battle } from '../src/combat.js'
+import { creditDamage } from '../src/damage.js'
 import { bound, emptyInput, packPlayer, quantize as q, safeRadius, walkSpeed } from '../src/duel.js'
 const {
   rules: r,
@@ -50,6 +51,13 @@ class Fighter extends Battle {
   hit(...args) {
     this.hits.push(args)
   }
+  recordDamage(e, damage, source) {
+    const dealt = Math.min(this.remainingHp, damage * this.damageScale)
+    if (dealt <= 0) return
+    this.remainingHp -= dealt
+    creditDamage(this.damageBySkill, source, dealt)
+    this.damageChanged = true
+  }
   advance(dt, opponent) {
     const e = this.target
     Object.assign(e, { x: opponent.x, z: opponent.z, hp: opponent.hp })
@@ -65,6 +73,8 @@ class Fighter extends Battle {
     const e = this.target
     // Resolve after BOTH moves. Same-tick dodges and lethal trades are symmetric.
     if (!opponent.immune) {
+      this.remainingHp = opponent.hp
+      this.damageScale = 1 - mitigation
       for (const args of this.hits) super.hit(...args)
       opponent.hp = Math.max(0, opponent.hp - (initial.hp - e.hp) * (1 - mitigation))
       opponent.x += e.x - initial.x
@@ -79,7 +89,7 @@ class Fighter extends Battle {
     for (const k of ['slow', 'stun', 'flash', 'dot', 'stacks', 'brand', 'sear', 'web', 'chill'])
       opponent[k] = e[k] || 0
   }
-  packet() {
+  packet(includeDamage) {
     const xy = (o) => [(o.uid ??= ++this.uid), q(o.x), q(o.z)]
     const effects = this.effects
       .splice(0)
@@ -96,7 +106,7 @@ class Fighter extends Battle {
         f.crit ? 1 : 0,
         f.end ? [q(f.end.x), q(f.end.z)] : null,
       ])
-    return [
+    const data = [
       this.seq,
       packPlayer(this.p),
       this.bullets.map((b) => [...xy(b), q(b.a), b.el, b.skin]),
@@ -113,20 +123,20 @@ class Fighter extends Battle {
           ]
         : null,
       this.noticeTime ? this.notice : null,
-      // Keep the original cooldown layout and omit idle aura data.
-      ...(this.p.web || this.p.dawn || this.p.gallop || this.p.carried || this.p.shrouded || this.p.bound
+      // Slot 8 stays reserved for auras. Cumulative counters survive skipped frames.
+      this.p.web || this.p.dawn || this.p.gallop || this.p.carried || this.p.shrouded || this.p.bound
         ? [
-            [
-              q(this.p.web || 0),
-              q(this.p.dawn || 0),
-              q(this.p.gallop || 0),
-              +this.p.carried,
-              +this.p.bound,
-              +this.p.shrouded,
-            ],
+            q(this.p.web || 0),
+            q(this.p.dawn || 0),
+            q(this.p.gallop || 0),
+            +this.p.carried,
+            +this.p.bound,
+            +this.p.shrouded,
           ]
-        : []),
+        : null,
     ]
+    if (includeDamage) data.push(this.damageBySkill.map(q))
+    return data
   }
 }
 export class Match {
@@ -168,7 +178,7 @@ export class Match {
       return [delta === 0 ? -1 : delta > 0 ? 0 : 1, this.time ? 'knockout' : 'time']
     }
   }
-  snapshot() {
-    return ['state', this.tick, ...this.players.map((f) => f.packet())]
+  snapshot(includeDamage = true) {
+    return ['state', this.tick, ...this.players.map((f) => f.packet(includeDamage))]
   }
 }

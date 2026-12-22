@@ -1,3 +1,4 @@
+import { BASIC, SHIFT, E, R, creditDamage, emptyDamage } from './damage.js'
 import { firstContact, weave, stepThreads } from './threads.js'
 import { castSkill, stepSpirit, stepPack, stepZones, wildfire } from './skills.js'
 const { rules: r, foes, guardians } = window.GAME_DB
@@ -85,6 +86,7 @@ export class Battle {
       run: 0,
       charge: 0,
     }
+    this.damageBySkill = emptyDamage()
     this.b = {}
     this.owned = []
     this.stacks = this.g.tree.map(() => 0)
@@ -284,11 +286,15 @@ export class Battle {
       this.sound('end')
     }
   }
-  hit(e, damage, element = '', dose = 1, raw = false) {
+  recordDamage(e, damage, source) {
+    creditDamage(this.damageBySkill, source, Math.min(e.hp, damage))
+  }
+  hit(e, damage, element = '', source = BASIC, dose = 1, raw = false) {
     if (e.hp <= 0 || e.spawn) return
     const b = this.b,
       id = this.id
-    const crit = !raw && !e.duelist && Math.random() < r.crit + (b.crit || 0)
+    const bonusCrit = source === BASIC ? this.g.basicCrit || 0 : 0
+    const crit = !raw && !e.duelist && Math.random() < r.crit + (b.crit || 0) + bonusCrit
     if (!raw) {
       if (id === 'spider') {
         if (weave(this, e, element, damage, dose) && element !== 'snare') return
@@ -324,12 +330,16 @@ export class Battle {
       }
       if (crit) damage *= r.critRatio
       if (element === 'fire') {
+        e.dotSource = source
         e.dot = r.burnTime
         e.stacks = 1
       }
       if (element === 'poison') {
         e.dot = r.poisonTime
-        e.stacks = Math.min(r.poisonCap + (b.cap || 0), e.stacks + dose)
+        const previous = e.stacks
+        e.stacks = Math.min(r.poisonCap + (b.cap || 0), previous + dose)
+        e.poisonSources ??= [previous, 0, 0, 0]
+        e.poisonSources[source] += e.stacks - previous
       }
       if (element === 'frost') e.slow = r.slowTime
       if (element === 'jolt') {
@@ -338,6 +348,7 @@ export class Battle {
       e.flash = r.flash
     }
     damage *= this.mult
+    this.recordDamage(e, damage, source)
     e.hp -= damage
     const color = element === 'fire' ? guardians[0].color : element === 'wind' ? guardians[3].color : this.g.color
     this.fx('num', e, crit ? r.heroColor : raw ? color : '#ffffff', 1, r.damageTime, {
@@ -354,7 +365,8 @@ export class Battle {
       this.heal(this.p.max * r.bossHeal)
       this.shake = r.shake
     }
-    if (b.corpse && e.dot) this.area(e, r.dashArea, this.g.power * b.corpse, id === 'snake' ? 'poison' : 'fire')
+    if (b.corpse && e.dot)
+      this.area(e, r.dashArea, this.g.power * b.corpse, id === 'snake' ? 'poison' : 'fire', { source: R })
   }
   targets() {
     return this.enemies.filter((e) => e.hp > 0 && !e.spawn)
@@ -372,7 +384,7 @@ export class Battle {
       if (opts.arc && Math.cos(angle(p, e) - p.a) < Math.cos(opts.arc)) continue
       if (opts.slow) e.slow = r.slowTime
       if (opts.push) clamp(move(e, angle(p, e), opts.push * (e.kind === 'boss' ? r.bossResist : 1)))
-      this.hit(e, power * (1 + (opts.burst || 0) * e.stacks), el, opts.dose)
+      this.hit(e, power * (1 + (opts.burst || 0) * e.stacks), el, opts.source, opts.dose)
     }
   }
   fire() {
@@ -487,7 +499,7 @@ export class Battle {
             Math.hypot(e.x - before.x - t * dx, e.z - before.z - t * dz) <= e.radius + width &&
             !p.crossed.has(e)
           ) {
-            this.hit(e, p.strike, ride ? 'gallop' : 'jolt')
+            this.hit(e, p.strike, ride ? 'gallop' : 'jolt', ride ? E : SHIFT)
             p.crossed.add(e)
           }
         }
@@ -526,7 +538,7 @@ export class Battle {
         return
       }
       if (q.el === 'silk' || q.el === 'snare') {
-        this.hit(e, q.dmg, q.el, q.a)
+        this.hit(e, q.dmg, q.el, q.el === 'snare' ? SHIFT : BASIC, q.a)
         this.fx('silk', e, this.g.color, r.spellHeight, r.spiritTrail, { a: q.a })
         q.life = 0
         return
@@ -537,8 +549,9 @@ export class Battle {
   }
   projectileHit(q, e) {
     q.seen.add(e)
-    if (q.blast) this.area(q, q.blast, q.dmg, q.el)
-    else this.hit(e, q.dmg, q.el)
+    const source = q.evolved ? R : q.fanAngle !== undefined ? SHIFT : BASIC
+    if (q.blast) this.area(q, q.blast, q.dmg, q.el, { source })
+    else this.hit(e, q.dmg, q.el, source)
     this.fx(
       q.el === 'fire' ? 'spark' : q.el === 'poison' ? 'venomHit' : 'windHit',
       e,
@@ -562,15 +575,18 @@ export class Battle {
     if (this.id === 'spider') stepThreads(this, e, dt)
     if (e.sear) {
       const seconds = dotSeconds(e, 'sear', 'searTick', dt)
-      if (seconds) this.hit(e, seconds * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
+      if (seconds) this.hit(e, seconds * this.g.skills[1][7] * (1 + (b.sear || 0)), '', E, 1, true)
     }
     if (e.dot) {
       const seconds = dotSeconds(e, 'dot', 'dotTimer', dt)
       if (seconds) {
         const dps = this.id === 'snake' ? this.g.power * r.poisonRate * e.stacks * (1 + (b.tox || 0)) : r.fireDPS
-        this.hit(e, seconds * dps, '', 1, true)
+        this.hit(e, seconds * dps, '', e.poisonSources ?? e.dotSource, 1, true)
       }
-      if (!e.dot) e.stacks = 0
+      if (!e.dot) {
+        e.stacks = 0
+        e.poisonSources = null
+      }
     }
   }
   monster(e, dt) {

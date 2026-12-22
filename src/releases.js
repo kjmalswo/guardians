@@ -1,3 +1,4 @@
+import { emptyDamage } from './damage.js'
 import { parse, stringify } from '@ungap/structured-clone/json'
 import { Battle } from './combat.js'
 
@@ -29,6 +30,7 @@ export function readUpdate(storage, sound) {
     if (run.stacks.length !== g.tree.length || run.duel || !['run', 'pause', 'up'].includes(run.mode))
       throw new Error(ui.restoreFailed)
     Object.setPrototypeOf(run, Battle.prototype)
+    run.damageBySkill ??= emptyDamage()
     run.g = g
     run.id = g.kit ?? g.id
     run.sound = sound

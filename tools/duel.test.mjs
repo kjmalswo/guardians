@@ -87,6 +87,9 @@ test('PvP · 초대 및 빠른 매칭 격리, 서버 판정, 기권과 연결 �
   assert.deepEqual(hit, same)
   assert(a.rival.hp < a.rival.max)
   assert.equal(a.rival.hp, b.p.hp)
+  assert.deepEqual(a.damageBySkill, b.rivalDamage)
+  assert.deepEqual(b.damageBySkill, a.rivalDamage)
+  assert(Math.abs(a.damageBySkill.reduce((sum, n) => sum + n, 0) - (a.rival.max - a.rival.hp)) < 0.01)
   assert(a.p.hp === b.rival.hp)
   assert(b.rival.x > -duel.rules.startDistance)
   t.diagnostic(
