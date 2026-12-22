@@ -4,11 +4,10 @@ window.GAME_DB = {
     "timeoutMs": 8000,
     "saveSchema": 1,
     "note": {
-      "id": "07",
-      "title": "늑대와 모바일 조작",
+      "id": "08",
+      "title": "웨이브 난이도 상향",
       "changes": [
-        "만월 사용 시 늑대마다 옆으로 분신 생성",
-        "모바일 이동 스틱 개선 및 공격·스킬 버튼 재배치"
+        "2웨이브부터 적과 보스의 체력·공격력 증가량 상향"
       ]
     }
   },
@@ -250,9 +249,9 @@ window.GAME_DB = {
     "treeSize": 5,
     "unlock": [0,0,1,2,3],
     "maxStep": 0.0333,
-    "enemyHpGrowth": 0.145,
-    "enemyRamp": 0.015,
-    "attackGrowth": 0.089,
+    "enemyHpGrowth": 0.16,
+    "enemyRamp": 0.016,
+    "attackGrowth": 0.098,
     "speedGrowth": 0.018,
     "speedCap": 1.6,
     "eliteEvery": 4,
