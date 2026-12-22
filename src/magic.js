@@ -154,7 +154,7 @@ export class MagicPass {
     }
     for (const e of game.rival ? [game.p, game.rival] : game.enemies) {
       const carried = e.net || e.carried
-      const cocoon = carried || (e.web && e.stun)
+      const cocoon = carried || ((e.web || e.shroud || e.shrouded) && e.stun)
       const enemy = e === game.p
       if (cocoon)
         this.put(

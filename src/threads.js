@@ -43,6 +43,8 @@ export function weave(game, e, kind, damage, direction) {
     return true
   }
   if (kind === 'eclipseWeb') {
+    if (!e.web) return true
+    e.web = 0
     e.stun = Math.max(e.stun || 0, g.skills[2][6] + (b.webStun || 0))
     e.shroud = { life: g.skills[2][7] + (b.shroudTime || 0), damage, tick: 0 }
     return true

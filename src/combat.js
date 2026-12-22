@@ -180,15 +180,14 @@ export class Battle {
     return !this.owned.includes(i) && this.owned.filter((n) => n >= start && n < i).length >= r.unlock[i - start]
   }
   offer(reroll = false) {
+    if (reroll && (this.mode !== 'up' || !this.rolls)) return
     let canReroll = false
     this.choices = this.g.skills.map((_, branch) => {
       const start = branch * r.treeSize
-      if (this.canStack(branch)) {
-        if (reroll) return this.choices[branch]
-        const counts = this.stacks.slice(start, start + r.treeSize)
-        return start + counts.indexOf(Math.max(...counts))
-      }
-      const pool = Array.from({ length: r.treeSize }, (_, k) => start + k).filter((i) => this.unlocked(i))
+      const repeat = this.canStack(branch)
+      const pool = Array.from({ length: r.treeSize }, (_, k) => start + k).filter(
+        (i) => repeat || this.unlocked(i),
+      )
       if (pool.length === 1) return pool[0]
       canReroll = true
       return random(reroll ? pool.filter((i) => i !== this.choices[branch]) : pool)
@@ -201,7 +200,7 @@ export class Battle {
   }
   choose(i) {
     if (this.mode !== 'up' || !Number.isInteger(i) || !this.g.tree[i]) return
-    if (!this.choices.includes(i) && !this.canStack(Math.floor(i / r.treeSize))) return
+    if (!this.choices.includes(i)) return
     this.xp -= this.need
     this.level++
     this.p.max += r.levelHp
@@ -259,7 +258,10 @@ export class Battle {
         if (this.p.boost) e.brand = Math.max(e.brand, this.p.boost + (b.markTime || 0))
         return
       }
+      // The triggering hit still benefits from the mark it consumes.
+      if (e.brand) damage *= 1 + (b.branded || 0)
       if (element === 'gale' && e.brand) {
+        e.brand = 0
         if (!e.sear) e.searTick = r.dotTick
         e.sear = this.g.skills[1][6] + (b.searTime || 0)
       }
@@ -267,7 +269,6 @@ export class Battle {
         element = 'frost'
         if (this.p.boost) this.heal(this.g.skills[2][7] + (b.siphon || 0))
       }
-      if (e.brand) damage *= 1 + (b.branded || 0)
       if (id === 'dragon' && (element === 'fire' || element === 'wind')) {
         if (e.mark && e.element !== element) {
           damage *= r.dragonBonus + (b.combo || 0)

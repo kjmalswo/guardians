@@ -750,62 +750,57 @@ dialog[data-screen="tree"] { width: min(780px, 95vw); }
 #branch small { display: block; font-size: 0.94em; }
 dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
 .levelcard {
-  border: 1px solid #ab926674;
-  background: #0b1422;
-  border-radius: 6px;
-}
-.levelcard small {
-  color: var(--copy);
-  display: block;
-  font: 15px/1.55 sans-serif;
-}
-.pick-key, .rank-change {
-  display: block;
-  font: 600 14px/1.5 sans-serif;
-}
-.pick-key { margin-bottom: 0.65em; color: var(--dim); }
-.rank-change { color: var(--highlight); margin-bottom: 0.55em; }
-.level-choice {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
   min-width: 0;
-  gap: 6px;
+  padding: 1.1em;
+  border: 1px solid #ab926674;
+  border-radius: 8px;
+  background: linear-gradient(#152239, #0a1321);
 }
-.level-choice select {
-  background: #101d30;
-  color: var(--gold);
-  border: 1px solid #ab9266;
-  padding: 0.48em;
-  font: inherit;
-  cursor: pointer;
+.card-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   width: 100%;
+  gap: 0.65em;
+  font: 15px/1.4 sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.levelcard .stack-total {
-  color: var(--gold);
-  margin-top: 0.36em;
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.85em;
+  text-align: left;
+  border-bottom: var(--rule);
+  padding-bottom: 0.85em;
 }
-.levelcard {
+.card-top img { width: 3em; height: 3em; }
+.card-top b { display: block; font: 1.3em/1.4 var(--serif); }
+.pick-key { color: var(--dim); font-size: 0.91em; }
+.card-benefit {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   align-items: center;
-  gap: 1em;
-  min-height: 205px;
-  padding: 1.2em 0.75em 1em;
+  justify-content: center;
+  gap: 0.2em;
+  color: var(--copy);
+  font-weight: 600;
+  font-size: 1.12em;
+  text-wrap: balance;
 }
-.levelcard :is(svg, img) {
-  margin: 0 auto 0.65em;
-  width: 3em;
-  height: 3em;
-  color: var(--accent);
+.card-benefit strong {
+  font-size: clamp(25px, 2.5vw, 36px);
+  color: #a5f6c7;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
-.levelcard b {
-  display: block;
-  font-weight: normal;
-  font-size: 1.4em;
-  margin: 0.34em 0;
-}
+.stack-total { color: var(--gold); font-size: 0.96em; }
+.rank-change { color: var(--dim); font-size: 0.9em; }
 .pick {
   display: inline-flex;
   align-items: center;
@@ -1000,27 +995,29 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
   font-size: inherit;
   pointer-events: none;
 }
-.skill-rank.mastered {
-  min-width: 1.55em;
-  height: 1.55em;
-  justify-content: center;
-  align-items: center;
-  color: #ffe7a4;
-  border: 1px solid #ffcf68;
-  box-shadow: 0 0 0.45em #ffb33766;
-  font: bold 1em/1 sans-serif;
+.skill-rank b {
+  position: absolute;
+  bottom: calc(100% + 0.22em);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.12em 0.44em;
+  border-radius: 1em;
+  background: #050b17ec;
+  color: #fff4d3;
+  font: bold max(12px, 0.95em)/1.12 sans-serif;
   font-variant-numeric: tabular-nums;
 }
 .skill-rank i {
-  width: 0.55em;
-  height: 0.55em;
-  border: 1px solid #a8afbc;
+  width: 0.6em;
+  height: 0.6em;
+  border: 1px solid #8994a5;
+  background: #283345;
   border-radius: 50%;
 }
 .skill-rank .filled {
-  background: #ffcf68;
-  border-color: #fff0bc;
-  box-shadow: 0 0 0.36em #ffb337a8;
+  background: var(--rank-color);
+  border-color: color-mix(in srgb, var(--rank-color) 28%, white);
+  box-shadow: 0 0 0.3em var(--rank-color);
 }
 #actions kbd {
   position: absolute;
@@ -1168,22 +1165,17 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
   }
   .levelcard {
     flex-direction: row;
-    gap: 10px;
-    min-height: 0;
+    gap: 12px;
     padding: 12px;
     text-align: left;
   }
   .pick { flex-shrink: 0; padding-inline: 0.7em; }
-  .levelcard :is(svg, img) {
-    float: left;
-    margin: 0 0.6em 0.25em 0;
-    width: 2.3em;
-    height: 2.3em;
-  }
-  .levelcard b {
-    font-size: 1.1em;
-    margin: 0;
-  }
+  .card-info { gap: 0.25em; min-width: 0; font-size: 14px; }
+  .card-top { gap: 0.58em; padding: 0; border: 0; }
+  .card-top img { width: 2.35em; height: 2.35em; }
+  .card-top b { font-size: 1.1em; }
+  .card-benefit { flex-direction: row; flex-wrap: wrap; justify-content: start; gap: 0.4em; font-size: 1em; }
+  .card-benefit strong { font-size: 1.35em; }
 }
 @media (orientation: landscape) and (max-height: 620px) {
   #lobby {
@@ -1242,17 +1234,12 @@ dialog .level-hint { margin: 10px auto 0; font-size: 0.9em; color: var(--dim); }
   .columns {
     margin: 10px 0;
   }
-  .levelcard {
-    min-height: 0;
-    padding: 8px;
-  }
-  .levelcard :is(svg, img) {
-    width: 1.8em;
-    height: 1.8em;
-  }
-  .levelcard b {
-    font-size: 1em;
-  }
+  .levelcard { padding: 10px; gap: 0.55em; }
+  .card-info { font-size: 13px; gap: 0.3em; }
+  .card-top { padding-bottom: 0.45em; }
+  .card-top img { width: 2.2em; height: 2.2em; }
+  .card-top b { font-size: 1.1em; }
+  .card-benefit strong { font-size: 1.65em; }
 }
 @media (pointer: coarse) {
   #actions {
@@ -1481,8 +1468,6 @@ dialog a.outline {
   #branch li { grid-template-columns: 1fr auto; gap: 0.2em 0.6em; }
   #branch li span { grid-area: 2 / 1 / 3 / 3; }
   #branch li em { grid-area: 1 / 2; }
-  .pick-key, .rank-change { font-size: 13px; margin: 0.25em auto; }
-  .levelcard small { font-size: 14px; }
   .vitals, .stage, #opponent { padding: 0.45em 0.55em; }
   .stage { min-width: 0; max-width: 26vw; }
   #medal { display: none; }

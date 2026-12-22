@@ -6,7 +6,19 @@ const angle = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
 const pos = ({ x, z }) => ({ x, z })
 const offset = (p, a, d) => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d })
 const mix = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
-const closest = (arr, p) => arr.reduce((best, e) => (!best || dist(p, e) < dist(p, best) ? e : best), null)
+function closest(arr, p) {
+  let best = null,
+    distance = Infinity
+  for (const e of arr) {
+    if (e.hp <= 0) continue
+    const d = (p.x - e.x) ** 2 + (p.z - e.z) ** 2
+    if (d < distance) {
+      best = e
+      distance = d
+    }
+  }
+  return best
+}
 const face = (p, a) => ({ ...pos(p), a })
 function notify(game, text) {
   game.notice = text
@@ -19,11 +31,17 @@ function send(game, action) {
   if (!game.motion || ['cast', 'home'].includes(game.motion.type)) game.motion = action
   else if (['rush', 'frenzy', 'dive', 'orbit'].includes(action.type)) game.orders.push(action)
 }
-function summon(game, n, life, power) {
+function summon(game, n, life, power, echo = false) {
   const start = game.pets.length
   for (let k = 0; k < n; k++) {
-    const a = game.p.a + (tau * (k + start)) / (n + start)
-    const pet = { ...offset(game.p, a, r.wolfRange), a, life, power, cd: 0 }
+    const a = game.p.a + (tau * k) / n + (tau * start) / (n + start)
+    const pet = {
+      ...offset(game.p, a, r.wolfRange),
+      a,
+      life,
+      power: echo ? game.pets[k].power * power : power,
+      cd: 0,
+    }
     game.pets.push(pet)
     game.fx('lone', pet, game.g.color, r.wolfRange, r.spellDuration)
   }
@@ -138,7 +156,8 @@ export function castSkill(game, i, aim) {
       break
     case 'packMoon':
       p.boost = time + (b.extend || 0)
-      for (const w of [...game.pets]) summon(game, 1, p.boost, w.power * (1 + (b.echoPower || 0)))
+      // Only the wolves already present when R was pressed have a matching echo.
+      summon(game, game.pets.length, p.boost, 1 + (b.echoPower || 0), true)
       pulse(r.clawSpan)
       break
     case 'cyclone':
@@ -392,13 +411,14 @@ export function stepZones(game, dt) {
 export function stepPack(game, dt) {
   const { p, b, g } = game
   const enemies = game.targets()
+  const speed = r.wolfSpeed * (1 + (b.petRun || 0))
   for (const [i, w] of game.pets.entries()) {
     w.life -= dt
+    if (w.life <= 0) continue
     w.cd = Math.max(0, w.cd - dt)
     const target = closest(enemies, w) || p
     const dest = offset(target, (tau * i) / game.pets.length, g.tech.flank)
     const d = dist(dest, w)
-    const speed = r.wolfSpeed * (1 + (b.petRun || 0))
     w.a = angle(w, target)
     if (d > 0) Object.assign(w, mix(w, dest, Math.min(1, (dt * speed) / d)))
     if (target !== p && target.hp > 0 && !w.cd && dist(w, target) <= r.wolfRange + target.radius) {

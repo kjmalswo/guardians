@@ -69,6 +69,9 @@ test('거미 · 직선 사거리와 첫 충돌, 벽 도착 시 기절과 표식,
   g.cast(1, aim)
   assert(b.web && b.slow && !a.slow && !far.web)
   g.cast(2, aim)
+  assert(!a.web && !b.web)
+  g.p.cd[2] = 0
+  assert.equal(g.cast(2, aim), false)
   assert.equal(a.stun, 2)
   assert.equal(b.stun, 2)
   assert(!far.stun)
@@ -95,7 +98,7 @@ test('대전 · 포획망과 표식, 기절 시간, 성역의 피해 감소와 �
   close(u.p.stun, 2)
   const online = new OnlineBattle(0, choices, null, () => {})
   online.receive(m.snapshot(), performance.now())
-  assert(online.rival.web && online.rival.shrouded)
+  assert(!online.rival.web && online.rival.shrouded)
   const n = new Match(choices)
   n.tick = 0
   const [a, b] = n.players
