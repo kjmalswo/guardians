@@ -155,3 +155,77 @@ test('늑대 · 재사용 시 누적 소환, 무리 전체 복제와 개별 만�
   assert.equal(wolf.pets.length, 36)
   assert.equal(wolf.pets[0], first)
 })
+
+test('지속 시간이 쿨타임에 도달하면 첫 추첨과 재추첨, 복원에서 제외', () => {
+  const wolf = battleFor('wolf')
+  assert.equal(wolf.cd(0), 11)
+  assert.equal(wolf.g.skills[0][6], 3)
+  const time = wolf.g.tree.findIndex((row) => row[2] === 'scoutTime')
+  for (let i = 0; i < rules.treeSize; i++) {
+    wolf.owned.push(i)
+    wolf.stacks[i] = 1
+  }
+  wolf.b.scoutTime = wolf.blessingValue(time)
+  assert(wolf.blessingPool(0).includes(time))
+  wolf.b.quick = 0.4
+  assert(!wolf.blessingPool(0).includes(time))
+  wolf.b.quick = 0
+  wolf.b.scoutTime = wolf.blessingValue(time, ++wolf.stacks[time])
+  assert.equal(wolf.g.skills[0][6] + wolf.b.scoutTime, wolf.cd(0))
+  assert(!wolf.blessingPool(0).includes(time))
+  wolf.offer()
+  assert.notEqual(wolf.choices[0], time)
+  wolf.offer(true)
+  assert.notEqual(wolf.choices[0], time)
+  wolf.choices[0] = time
+  wolf.refreshChoices()
+  assert.notEqual(wolf.choices[0], time)
+  wolf.cast(0, wolf.p)
+  assert.equal(wolf.pets[0].life, 11)
+
+  const dragon = battleFor('dragon')
+  dragon.p.boost = 1
+  const sear = dragon.g.tree.findIndex((row) => row[2] === 'searTime')
+  assert(!dragon.fullDuration(sear))
+  dragon.b.searTime = dragon.blessingValue(sear, 1)
+  assert(dragon.fullDuration(sear))
+  const spider = battleFor('spider')
+  const web = spider.g.tree.findIndex((row) => row[2] === 'webTime')
+  assert(spider.fullDuration(web))
+  // Even with two unavailable durations in one branch, later picks stay reachable.
+  spider.b.bindTime = 6
+  spider.owned = [5, 6]
+  assert.deepEqual(spider.blessingPool(1), [9])
+  spider.owned.push(9)
+  assert.deepEqual(spider.blessingPool(1), [5, 6, 9])
+})
+
+test('여우 산화 · 근접 전탄, 관통 시 발당 한 번, 원거리 부채꼴', () => {
+  const fox = battleFor('fox')
+  const target = (x, z) => ({ x, z, radius: 0.5, hp: 10000, duelist: true })
+  const front = target(0, -1.1), far = target(0, -8), side = target(4, -5.5)
+  fox.enemies = [far, side, front]
+  fox.b.fanPierce = 1
+  fox.b.fans = 4
+  fox.cast(0, front)
+  const shots = [...fox.bullets]
+  const [, , , , damage, range, , count] = fox.g.skills[0]
+  assert.equal(shots.length, count + fox.b.fans)
+  fox.ordnance(fox.g.tech.fanLead / rules.shotSpeed)
+  assert.equal(front.hp, 10000 - shots.length * damage)
+  assert(shots.every((q) => q.seen.has(front) && q.pierce === 0))
+  assert(shots[0].a < fox.p.a && shots.at(-1).a > fox.p.a)
+  fox.ordnance(range / rules.shotSpeed)
+  assert.equal(front.hp, 10000 - shots.length * damage)
+  assert.equal(far.hp, 10000 - damage)
+  assert(side.hp < 10000)
+
+  const plain = battleFor('fox')
+  const near = target(0, -1.2), behind = target(0, -3)
+  plain.enemies = [behind, near]
+  plain.cast(0, near)
+  plain.ordnance(0.2)
+  assert.equal(near.hp, 10000 - count * damage)
+  assert.equal(behind.hp, 10000)
+  assert.equal(plain.bullets.length, 0)
+})

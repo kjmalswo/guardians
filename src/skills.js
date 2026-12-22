@@ -116,11 +116,15 @@ export function castSkill(game, i, aim) {
         }
       break
     case 'fanFire': {
-      const count = mod + (b.fans || 0),
-        seen = new Set()
+      const count = mod + (b.fans || 0)
       for (let j = 0; j < count; j++) {
-        const a = p.a + tech.halfAngle * ((2 * j) / (count - 1) - 1)
-        game.shoot(a, power, 'fire', { skin: 'spark', seen, pierce: b.fanPierce || 0, life: range / r.shotSpeed })
+        game.shoot(p.a, power, 'fire', {
+          skin: 'spark',
+          lead: tech.fanLead,
+          fanAngle: p.a + tech.halfAngle * ((2 * j) / (count - 1) - 1),
+          pierce: b.fanPierce || 0,
+          life: range / r.shotSpeed,
+        })
       }
       pulse(r.clawSpan)
       break

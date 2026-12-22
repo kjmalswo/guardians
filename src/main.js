@@ -198,7 +198,7 @@ function tree(initial = 0) {
         const i = start + k
         const count = game?.stacks[i] || 0
         const locked = !count && (game ? !game.unlocked(i) : !!r.unlock[k])
-        const status = count ? '×' + count : locked ? u.locked : ''
+        const status = game?.fullDuration(i) ? u.fullDuration : count ? '×' + count : locked ? u.locked : ''
         const extra =
           count > 1 ? `<small>${u.stackTotal} ${bonusText(key, game.blessingValue(i, count))}</small>` : ''
         return `<li class="${count ? 'owned' : ''}"><b>${name}</b><span>${effect} ${bonusText(key, value)}${extra}</span><em>${status}</em></li>`

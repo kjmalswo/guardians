@@ -119,10 +119,10 @@ export class Battle {
   get dashCD() {
     return r.dashCD
   }
-  cd(i) {
-    const { b, p, g } = this
+  cd(i, boosted = this.p.boost) {
+    const { b, g } = this
     const reduction = [b.quick, b.secondCD, b.ultCD][i] || 0
-    const surge = i === 1 && this.id === 'dragon' && p.boost ? g.skills[2][7] + (b.surge || 0) : 0
+    const surge = i === 1 && this.id === 'dragon' && boosted ? g.skills[2][7] + (b.surge || 0) : 0
     return g.skills[i][3] * (1 - reduction) * (1 - surge)
   }
   get basicPower() {
@@ -175,19 +175,48 @@ export class Battle {
       mark: 0,
     })
   }
+  fullDuration(i) {
+    const key = this.g.tree[i][2]
+    if (!r.stackSeconds.includes(key)) return false
+    const branch = Math.floor(i / r.treeSize)
+    const skill = this.g.skills[branch]
+    let base = skill[6]
+    if (key === 'stun' && this.id === 'cat') base = r.stun
+    if (key === 'webTime') base = this.g.tech.webTime
+    if (key === 'shroudTime') base = skill[7]
+    // A temporary skyfire buff cannot sustain a shorter gale cooldown on its own.
+    const sustained = this.id === 'dragon' && this.g.skills[2][6] + (this.b.extend || 0) >= this.cd(2)
+    return base + (this.b[key] || 0) >= this.cd(branch, sustained) * (1 - Number.EPSILON)
+  }
   unlocked(i) {
+    if (this.owned.includes(i)) return false
     const start = i - (i % r.treeSize)
-    return !this.owned.includes(i) && this.owned.filter((n) => n >= start && n < i).length >= r.unlock[i - start]
+    let progress = 0
+    for (let n = start; n < i; n++) {
+      if (this.owned.includes(n) || this.fullDuration(n)) progress++
+    }
+    return progress >= r.unlock[i - start]
+  }
+  blessingPool(branch) {
+    const start = branch * r.treeSize
+    const eligible = Array.from({ length: r.treeSize }, (_, k) => start + k).filter(
+      (i) => !this.fullDuration(i),
+    )
+    if (this.canStack(branch)) return eligible
+    // A branch may run out of unique picks before rank five.
+    const fresh = eligible.filter((i) => this.unlocked(i))
+    return fresh.length ? fresh : eligible
+  }
+  refreshChoices() {
+    this.choices = this.choices.map((i, branch) =>
+      this.fullDuration(i) ? random(this.blessingPool(branch)) : i,
+    )
   }
   offer(reroll = false) {
     if (reroll && (this.mode !== 'up' || !this.rolls)) return
     let canReroll = false
     this.choices = this.g.skills.map((_, branch) => {
-      const start = branch * r.treeSize
-      const repeat = this.canStack(branch)
-      const pool = Array.from({ length: r.treeSize }, (_, k) => start + k).filter(
-        (i) => repeat || this.unlocked(i),
-      )
+      const pool = this.blessingPool(branch)
       if (pool.length === 1) return pool[0]
       canReroll = true
       return random(reroll ? pool.filter((i) => i !== this.choices[branch]) : pool)
@@ -200,7 +229,7 @@ export class Battle {
   }
   choose(i) {
     if (this.mode !== 'up' || !Number.isInteger(i) || !this.g.tree[i]) return
-    if (!this.choices.includes(i)) return
+    if (!this.choices.includes(i) || this.fullDuration(i)) return
     this.xp -= this.need
     this.level++
     this.p.max += r.levelHp
@@ -457,6 +486,19 @@ export class Battle {
     }
   }
   projectile(q, dt) {
+    if (q.fanAngle !== undefined) {
+      const travel = Math.min(dt, q.life) * r.shotSpeed
+      const lead = Math.min(travel, q.lead)
+      const targets = this.targets()
+      if (lead > 0) {
+        this.fanSegment(q, lead, targets)
+        q.lead -= lead
+        if (!q.lead) q.a = q.fanAngle
+      }
+      if (q.life > 0 && travel > lead) this.fanSegment(q, travel - lead, targets)
+      q.life -= dt
+      return
+    }
     const d = dt * (q.hostile ? r.enemyBullet : r.shotSpeed)
     if (q.el === 'silk' || q.el === 'snare') {
       const travel = Math.min(dt, q.life) * r.shotSpeed
@@ -482,22 +524,34 @@ export class Battle {
     }
     for (const e of this.targets()) {
       if (q.seen.has(e) || dist(q, e) > e.radius + q.radius) continue
-      q.seen.add(e)
-      if (q.blast) this.area(q, q.blast, q.dmg, q.el)
-      else this.hit(e, q.dmg, q.el)
-      this.fx(
-        q.el === 'fire' ? 'spark' : q.el === 'poison' ? 'venomHit' : 'windHit',
-        e,
-        this.g.color,
-        r.spellHeight,
-        r.spiritTrail,
-      )
-      if (q.evolved) wildfire(this, e, q.dmg)
-      if (q.pierce-- <= 0) {
-        q.life = 0
-        break
-      }
+      if (!this.projectileHit(q, e)) break
     }
+  }
+  projectileHit(q, e) {
+    q.seen.add(e)
+    if (q.blast) this.area(q, q.blast, q.dmg, q.el)
+    else this.hit(e, q.dmg, q.el)
+    this.fx(
+      q.el === 'fire' ? 'spark' : q.el === 'poison' ? 'venomHit' : 'windHit',
+      e,
+      this.g.color,
+      r.spellHeight,
+      r.spiritTrail,
+    )
+    if (q.evolved) wildfire(this, e, q.dmg)
+    if (q.pierce-- <= 0) {
+      q.life = 0
+      return false
+    }
+    return true
+  }
+  fanSegment(q, distance, targets) {
+    // Sweep in contact order, even if one frame spans both sides of the split.
+    let enemy
+    while ((enemy = firstContact(q, distance, targets))) {
+      if (!this.projectileHit(q, enemy)) return
+    }
+    move(q, q.a, distance)
   }
   status(e, dt) {
     const b = this.b

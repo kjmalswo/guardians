@@ -150,6 +150,8 @@ export class View {
   resize() {
     this.w = innerWidth
     this.h = innerHeight
+    // Measure fixed controls on resize, never force layout inside the render loop.
+    this.pads = ['actions', 'joystick'].map((id) => document.getElementById(id).getBoundingClientRect())
     this.dpr = Math.min(r.pixelRatio, devicePixelRatio)
     this.renderer.setPixelRatio(this.dpr)
     this.renderer.setSize(this.w, this.h, false)
@@ -306,6 +308,65 @@ export class View {
     this.renderer.render(this.scene, this.cam)
     this.draw(game)
   }
+  bossPin(boss) {
+    const { gold, back, size } = r.bossMarker
+    const { ctx, w, h } = this
+    const [x, y] = this.project(boss)
+    const [, head] = this.project(boss, boss.size * 2.48)
+    const dx = x - w / 2, dy = y - h / 2
+    const outside = x < 0 || x > w || y < 0 || y > h
+    const margin = size * 2
+    const top = Math.min(h * 0.32, h * 0.03 + size * 8)
+    const inset = (v, max) => Math.max(margin, Math.min(v, max - margin))
+    let cx = inset(x, w), cy = inset(head - margin, h)
+    if (outside) {
+      const d = Math.min((w / 2 - margin) / Math.abs(dx), (h / 2 - margin) / Math.abs(dy))
+      cx = w / 2 + dx * d
+      cy = h / 2 + dy * d
+    }
+    // Keep the marker clear of the wave/HP display and the lower input pads.
+    const central = Math.abs(cx - w / 2) < Math.min(w * 0.3, 172)
+    cy = Math.max(cy, central ? top : top * 0.7)
+    for (const pad of this.pads) {
+      if (!pad.width || cx < pad.left - margin || cx > pad.right + margin) continue
+      const above = pad.top - margin * 2
+      if (cy <= above) continue
+      if (above < h / 2 && pad.left > w / 2) cx = pad.left - margin
+      else cy = Math.max(margin, above)
+    }
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(size, size)
+    ctx.lineJoin = 'round'
+    ctx.fillStyle = back
+    ctx.strokeStyle = gold
+    ctx.lineWidth = 0.13
+    ctx.beginPath()
+    ctx.arc(0, 0, 1, 0, tau)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = gold
+    ctx.beginPath()
+    ctx.moveTo(-0.64, -0.36)
+    ctx.lineTo(-0.28, -0.08)
+    ctx.lineTo(0, -0.59)
+    ctx.lineTo(0.28, -0.08)
+    ctx.lineTo(0.64, -0.36)
+    ctx.lineTo(0.48, 0.29)
+    ctx.lineTo(-0.48, 0.29)
+    ctx.fill()
+    ctx.fillRect(-0.46, 0.4, 0.92, 0.12)
+    ctx.rotate(Math.atan2(y - cy, x - cx))
+    ctx.beginPath()
+    ctx.moveTo(1.86, 0)
+    ctx.lineTo(1.14, -0.48)
+    ctx.lineTo(1.14, 0.48)
+    ctx.closePath()
+    ctx.strokeStyle = back
+    ctx.stroke()
+    ctx.fill()
+    ctx.restore()
+  }
   draw(game) {
     const ctx = this.ctx,
       s = this.scale,
@@ -396,7 +457,14 @@ export class View {
       for (let j = 0; j < 4; j++)
         ellipse(z, z.rad * (0.74 + 0.22 * Math.sin(t * 4 + j)), zoneColor, 0.73, 2, 0, t * 3 + j * 1.57, 0.54)
     }
+    let boss
     for (const e of game.enemies) {
+      if (e.kind === 'boss' && e.hp > 0) {
+        boss = e
+        const { ring, gold, back } = r.bossMarker
+        ellipse(e, e.radius * ring, back, 0.95, 5)
+        ellipse(e, e.radius * ring, gold, 1, 2.5)
+      }
       if (e.spawn) {
         ellipse(e, e.radius * 1.35, r.enemyColor, 0.86, 2, 0.17)
         ellipse(e, (e.radius * 1.35 * e.spawn) / r.spawnTell, r.enemyColor)
@@ -463,6 +531,7 @@ export class View {
     ctx.fillStyle = vignette
     ctx.fillRect(0, 0, this.w, this.h)
     for (const e of game.enemies) {
+      if (e.kind === 'boss') continue
       const [x, y] = this.project(e)
       if (x >= 0 && y >= 0 && x <= this.w && y <= this.h) continue
       let a = Math.atan2(y - this.h / 2, x - this.w / 2)
@@ -478,5 +547,6 @@ export class View {
       ctx.fill()
       ctx.restore()
     }
+    if (boss) this.bossPin(boss)
   }
 }

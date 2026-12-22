@@ -36,6 +36,7 @@ export function readUpdate(storage, sound) {
       if (!foes[enemy.kind]) throw new Error(ui.restoreFailed)
       enemy.t = foes[enemy.kind]
     }
+    if (run.mode === 'up') run.refreshChoices()
     if (run.mode === 'run') run.mode = 'pause'
   }
   return { index, run, best, prefs }

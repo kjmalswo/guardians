@@ -6,6 +6,7 @@ export function firstContact(q, travel, enemies) {
   let target,
     nearest = travel
   for (const e of enemies) {
+    if (q.seen?.has(e)) continue
     const x = e.x - q.x,
       z = e.z - q.z
     const along = x * dx + z * dz,
