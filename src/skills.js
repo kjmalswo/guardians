@@ -73,7 +73,7 @@ export function castSkill(game, i, aim) {
   const cone =
     type === 'rush'
       ? inRange
-          .filter((e) => Math.cos(angle(p, e) - p.a) >= Math.cos(tech.halfAngle * (1 + (b.fanAngle || 0))))
+          .filter((e) => Math.cos(angle(p, e) - p.a) >= Math.cos(Math.min(Math.PI, tech.halfAngle * (1 + (b.fanAngle || 0)))))
           .sort((a, b) => angle(p, a) - angle(p, b))
       : []
   if ((type === 'rush' && !cone.length) || (type === 'frenzy' && !target)) {

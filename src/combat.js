@@ -167,7 +167,11 @@ export class Battle {
     let a = Math.random() * tau
     const pos = () => move({ x: 0, z: 0 }, a, r.spawnRadius)
     if (dist(pos(), this.p) < r.spawnRange) a += Math.PI
-    const hp = t.hp * (1 + w * r.enemyHpGrowth + w * w * r.enemyRamp) * (elite ? r.eliteHp : 1)
+    const pressure = r.enemyPressure
+    const late = Math.max(0, this.wave - pressure.start)
+    const growth = 1 + w * r.enemyHpGrowth + w * w * r.enemyRamp
+    const hp = t.hp * growth * (1 + late * late * pressure.hp) * (elite ? r.eliteHp : 1)
+    const pace = Math.min(r.speedCap, 1 + w * r.speedGrowth) + late * pressure.speed
     this.enemies.push({
       ...pos(),
       kind,
@@ -177,8 +181,8 @@ export class Battle {
       elite,
       size: t.size * (elite ? r.eliteScale : 1),
       radius: t.radius * (elite ? r.eliteScale : 1),
-      speed: t.speed * Math.min(r.speedCap, 1 + w * r.speedGrowth),
-      power: t.power * (1 + w * r.attackGrowth),
+      speed: t.speed * Math.min(pressure.speedCap, pace),
+      power: t.power * (1 + w * r.attackGrowth) * (1 + late * late * pressure.power),
       cd: 0,
       wind: 0,
       spawn: r.spawnTell,
