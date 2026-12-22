@@ -212,11 +212,13 @@ test('여우 산화 · 근접 전탄, 관통 시 발당 한 번, 원거리 부�
   const [, , , , damage, range, , count] = fox.g.skills[0]
   assert.equal(shots.length, count + fox.b.fans)
   fox.ordnance(fox.g.tech.fanLead / rules.shotSpeed)
-  assert.equal(front.hp, 10000 - shots.length * damage)
+  // Repeated fractional hits can round differently from one multiplication.
+  const hpAfterVolley = front.hp
+  assert(Math.abs(hpAfterVolley - (10000 - shots.length * damage)) < 1e-8)
   assert(shots.every((q) => q.seen.has(front) && q.pierce === 0))
   assert(shots[0].a < fox.p.a && shots.at(-1).a > fox.p.a)
   fox.ordnance(range / rules.shotSpeed)
-  assert.equal(front.hp, 10000 - shots.length * damage)
+  assert.equal(front.hp, hpAfterVolley)
   assert.equal(far.hp, 10000 - damage)
   assert(side.hp < 10000)
 
@@ -225,7 +227,7 @@ test('여우 산화 · 근접 전탄, 관통 시 발당 한 번, 원거리 부�
   plain.enemies = [behind, near]
   plain.cast(0, near)
   plain.ordnance(0.2)
-  assert.equal(near.hp, 10000 - count * damage)
+  assert(Math.abs(near.hp - (10000 - count * damage)) < 1e-8)
   assert.equal(behind.hp, 10000)
   assert.equal(plain.bullets.length, 0)
 })

@@ -24,6 +24,22 @@ const nearest = (p, arr) => arr.reduce((best, e) => (!best || dist(p, e) < dist(
 const dec = (o, k, dt) => {
   o[k] = Math.max(0, (o[k] || 0) - dt)
 }
+// Pay out only complete ticks while active, then settle the remainder on expiry.
+function dotSeconds(e, effect, timer, dt) {
+  const left = (e[timer] ?? r.dotTick) - Math.min(dt, e[effect])
+  dec(e, effect, dt)
+  if (!e[effect]) {
+    e[timer] = r.dotTick
+    // Ignore frame rounding at tick boundaries so ceil() displays the true damage.
+    const tolerance = Math.sqrt(Number.EPSILON)
+    if (Math.abs(left) < tolerance) return r.dotTick
+    const remaining = r.dotTick - left
+    return remaining < tolerance ? 0 : remaining
+  }
+  const seconds = left > 0 ? 0 : (1 + Math.floor(-left / r.dotTick)) * r.dotTick
+  e[timer] = left + seconds
+  return seconds
+}
 // A single attack may touch several claws, but hits a given target only once.
 export function touchesClaws(p, enemy, reach, claws) {
   const dx = enemy.x - p.x,
@@ -486,46 +502,38 @@ export class Battle {
     }
   }
   projectile(q, dt) {
-    if (q.fanAngle !== undefined) {
-      const travel = Math.min(dt, q.life) * r.shotSpeed
+    const travel = Math.min(dt, q.life) * (q.hostile ? r.enemyBullet : r.shotSpeed)
+    const targets = q.hostile ? [this.p] : this.targets()
+    if (q.fanAngle !== undefined && q.lead > 0) {
       const lead = Math.min(travel, q.lead)
-      const targets = this.targets()
-      if (lead > 0) {
-        this.fanSegment(q, lead, targets)
-        q.lead -= lead
-        if (!q.lead) q.a = q.fanAngle
+      this.projectileSegment(q, lead, targets)
+      q.lead -= lead
+      if (!q.lead) q.a = q.fanAngle
+      if (q.life > 0 && travel > lead) this.projectileSegment(q, travel - lead, targets)
+    } else this.projectileSegment(q, travel, targets)
+    q.life = Math.max(0, q.life - dt)
+  }
+  projectileSegment(q, distance, targets) {
+    // Resolve impacts in travel order and center splash damage on the point of contact.
+    let contact
+    while ((contact = firstContact(q, distance, targets))) {
+      move(q, q.a, contact.distance)
+      distance -= contact.distance
+      const e = contact.target
+      if (q.hostile) {
+        this.hurt(q.dmg)
+        q.life = 0
+        return
       }
-      if (q.life > 0 && travel > lead) this.fanSegment(q, travel - lead, targets)
-      q.life -= dt
-      return
-    }
-    const d = dt * (q.hostile ? r.enemyBullet : r.shotSpeed)
-    if (q.el === 'silk' || q.el === 'snare') {
-      const travel = Math.min(dt, q.life) * r.shotSpeed
-      const e = firstContact(q, travel, this.targets())
-      if (e) {
+      if (q.el === 'silk' || q.el === 'snare') {
         this.hit(e, q.dmg, q.el, q.a)
         this.fx('silk', e, this.g.color, r.spellHeight, r.spiritTrail, { a: q.a })
         q.life = 0
-      } else {
-        move(q, q.a, travel)
-        q.life -= dt
+        return
       }
-      return
+      if (!this.projectileHit(q, e)) return
     }
-    move(q, q.a, d)
-    q.life -= dt
-    if (q.hostile) {
-      if (dist(q, this.p) < r.heroRadius + r.enemyShotRadius) {
-        this.hurt(q.dmg)
-        q.life = 0
-      }
-      return
-    }
-    for (const e of this.targets()) {
-      if (q.seen.has(e) || dist(q, e) > e.radius + q.radius) continue
-      if (!this.projectileHit(q, e)) break
-    }
+    move(q, q.a, distance)
   }
   projectileHit(q, e) {
     q.seen.add(e)
@@ -545,14 +553,6 @@ export class Battle {
     }
     return true
   }
-  fanSegment(q, distance, targets) {
-    // Sweep in contact order, even if one frame spans both sides of the split.
-    let enemy
-    while ((enemy = firstContact(q, distance, targets))) {
-      if (!this.projectileHit(q, enemy)) return
-    }
-    move(q, q.a, distance)
-  }
   status(e, dt) {
     const b = this.b
     const pace = 1 - (e.chill || 0)
@@ -561,27 +561,15 @@ export class Battle {
     if (!e.slow) e.chill = 0
     if (this.id === 'spider') stepThreads(this, e, dt)
     if (e.sear) {
-      e.searTick -= dt
-      if (e.searTick <= 0) {
-        e.searTick += r.dotTick
-        this.hit(e, r.dotTick * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
-      }
-      dec(e, 'sear', dt)
+      const seconds = dotSeconds(e, 'sear', 'searTick', dt)
+      if (seconds) this.hit(e, seconds * this.g.skills[1][7] * (1 + (b.sear || 0)), '', 1, true)
     }
     if (e.dot) {
-      e.dotTimer -= dt
-      if (e.dotTimer <= 0) {
-        e.dotTimer += r.dotTick
-        this.hit(
-          e,
-          r.dotTick *
-            (this.id === 'snake' ? this.g.power * r.poisonRate * e.stacks * (1 + (b.tox || 0)) : r.fireDPS),
-          '',
-          1,
-          true,
-        )
+      const seconds = dotSeconds(e, 'dot', 'dotTimer', dt)
+      if (seconds) {
+        const dps = this.id === 'snake' ? this.g.power * r.poisonRate * e.stacks * (1 + (b.tox || 0)) : r.fireDPS
+        this.hit(e, seconds * dps, '', 1, true)
       }
-      dec(e, 'dot', dt)
       if (!e.dot) e.stacks = 0
     }
   }

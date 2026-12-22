@@ -3,11 +3,24 @@ const {
   duel: { net, rules: d },
   rules: r,
 } = window.GAME_DB
-const mix = (a, b, t) => a + (b - a) * t
-function interpolate(dest, a, b, t) {
-  dest.x = mix(a.x, b.x, t)
-  dest.z = mix(a.z, b.z, t)
-  if ('a' in b) dest.a = a.a + Math.atan2(Math.sin(b.a - a.a), Math.cos(b.a - a.a)) * t
+// Blend corrections for the usual short window, then keep moving until the next
+// scheduled snapshot. Only consecutive server positions determine velocity.
+function track(obj, x, z, a, span) {
+  const dx = x - (obj.toX ?? x), dz = z - (obj.toZ ?? z)
+  const moving = span > 0 && dx * dx + dz * dz < net.snapDistance ** 2
+  obj.vx = moving ? dx / span : 0
+  obj.vz = moving ? dz / span : 0
+  obj.fromX = obj.x
+  obj.fromZ = obj.z
+  obj.fromA = obj.a
+  obj.toX = x
+  obj.toZ = z
+  obj.turn = Math.atan2(Math.sin(a - obj.a), Math.cos(a - obj.a))
+}
+function interpolate(obj, t, lead) {
+  obj.x = obj.fromX + (obj.toX - obj.fromX) * t + obj.vx * lead
+  obj.z = obj.fromZ + (obj.toZ - obj.fromZ) * t + obj.vz * lead
+  obj.a = obj.fromA + obj.turn * t
 }
 // Start movement once per input edge, including during replay of unacknowledged commands.
 // Collisions, immunity, damage and cooldowns still come from the authoritative snapshot.
@@ -62,6 +75,14 @@ export class OnlineBattle {
     this.sent = emptyInput()
     this.errorX = this.errorZ = 0
   }
+  animateRemote(now) {
+    const elapsed = now - this.received
+    const t = Math.min(1, elapsed / net.interpolationMs)
+    const lead = Math.max(0, Math.min(elapsed, 1000 / net.snapshot) - net.interpolationMs)
+    interpolate(this.rival, t, lead)
+    bound(this.rival, this.radius)
+    for (const o of this.objects.values()) interpolate(o, t, lead)
+  }
   receive(packet, now) {
     const tick = packet[1],
       own = packet[2 + this.side],
@@ -76,7 +97,10 @@ export class OnlineBattle {
         0, 0, 0, 0, 0, 0,
       ]
     }
-    const prev = this.received
+    const prev = this.received !== undefined
+    const span = prev ? ((tick - this.lastTick) * 1000) / net.tick : 0
+    if (prev) this.animateRemote(now)
+    this.lastTick = tick
     this.received = now
     this.countdown = Math.max(0, -tick / net.tick)
     this.remaining = d.duration - Math.max(0, tick / net.tick)
@@ -116,27 +140,21 @@ export class OnlineBattle {
       p.z = this.p.z
     } else this.errorX = this.errorZ = 0
     Object.assign(this.p, p)
-    this.before = prev ? { ...this.rival } : rival
-    this.after = rival
+    const { x, z, a } = prev ? this.rival : rival
     Object.assign(this.rival, rival)
-    interpolate(this.rival, this.before, rival, 0)
+    Object.assign(this.rival, { x, z, a })
+    track(this.rival, rival.x, rival.z, rival.a, span)
     this.notice = own[7]
     const groups = [[], [], []],
       next = new Map()
     for (const [owner, state] of [own, other].entries()) {
       const avatar = owner ? this.rival : this.p
       if (state[6]) {
-        const [x, z, a, moving, orbit] = state[6],
-          previous = avatar.spirit || { x, z, a }
-        const pose = {
-          x,
-          z,
-          a,
-          moving,
-          orbit,
-          from: { x: previous.x, z: previous.z, a: previous.a },
-          to: { x, z, a },
-        }
+        const [x, z, a, moving, orbit] = state[6]
+        const pose = avatar.spirit || { x, z, a }
+        track(pose, x, z, a, span)
+        pose.moving = moving
+        pose.orbit = orbit
         avatar.spirit = pose
         next.set('spirit' + owner, pose)
       } else avatar.spirit = null
@@ -144,8 +162,7 @@ export class OnlineBattle {
         for (const [uid, x, z, value, el, skin] of rows) {
           const id = owner + ':' + uid
           const obj = this.objects.get(id) || { x, z, a: value }
-          obj.from = { x: obj.x, z: obj.z, a: obj.a }
-          obj.to = { x, z, a: value }
+          track(obj, x, z, value, span)
           obj.skin = skin
           obj.el = el
           obj.rad = value
@@ -180,7 +197,6 @@ export class OnlineBattle {
     const ws = this.socket
     if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > net.queueBytes) return
     const delay = now - this.lastSend
-    const moved = i.x !== this.sent.x || i.z !== this.sent.z
     const edge =
       i.dash ||
       i.tap ||
@@ -189,6 +205,7 @@ export class OnlineBattle {
       !!(i.x || i.z) !== !!(this.sent.x || this.sent.z)
     if (!force && !edge && delay < 1000 / net.input) return
     const packet = inputPacket(i, this.seq + 1)
+    const moved = packet[2] !== this.sent.x || packet[3] !== this.sent.z
     if (!force && !edge && !moved && delay < net.refreshMs && packet[4] === this.aimX && packet[5] === this.aimZ)
       return
     this.aimX = packet[4]
@@ -199,8 +216,8 @@ export class OnlineBattle {
     const aim = i.aim || this.rival
     this.sent = {
       seq: ++this.seq,
-      x: i.x,
-      z: i.z,
+      x: packet[2],
+      z: packet[3],
       fire: i.fire,
       at: now,
       dash: i.dash,
@@ -224,9 +241,7 @@ export class OnlineBattle {
       this.lastPing = now
       this.socket.send(JSON.stringify(['ping', now]))
     }
-    const t = Math.min(1, (now - this.received) / net.interpolationMs)
-    interpolate(this.rival, this.before, this.after, t)
-    for (const o of this.objects.values()) interpolate(o, o.from, o.to, t)
+    this.animateRemote(now)
     const sent = this.countdown || this.send(input, now)
     if (!this.countdown) {
       const p = this.p

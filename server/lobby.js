@@ -46,13 +46,19 @@ export function createLobby() {
     stopIfIdle()
   }
   function broadcast(room) {
+    const urgent = room.urgent
     room.urgent = false
     room.lastSent = room.game.tick
-    const data = JSON.stringify(room.game.snapshot())
+    let data
     for (const ws of room.clients) {
-      // A delayed peer gets the next full state, never an unbounded backlog.
-      if (ws.readyState === WebSocket.OPEN && (ws.bufferedAmount ?? 0) < net.queueBytes) ws.send(data)
+      // Skip periodic positions behind a pending frame. Keep room for input ACKs and hits.
+      const pending = ws.bufferedAmount ?? 0
+      if (ws.readyState !== WebSocket.OPEN || pending >= net.queueBytes || (pending && !urgent)) continue
+      data ??= JSON.stringify(room.game.snapshot())
+      ws.send(data)
     }
+    // Expire transient effects even when both sockets are congested.
+    if (!data) for (const fighter of room.game.players) fighter.effects.length = 0
   }
   function tick() {
     const now = performance.now(),
@@ -64,9 +70,12 @@ export function createLobby() {
     lag -= steps * interval
     if (steps) {
       for (const room of matches) {
+        const [a, b] = room.game.players
+        const hpA = a.p.hp, hpB = b.p.hp
         let result
         for (let n = 0; n < steps && !result; n++) result = room.game.step()
-        if (result || room.urgent || room.game.tick - room.lastSent >= net.tick / net.snapshot) broadcast(room)
+        if (result || a.p.hp !== hpA || b.p.hp !== hpB) room.urgent = true
+        if (room.urgent || room.game.tick - room.lastSent >= net.tick / net.snapshot) broadcast(room)
         if (result) finish(room, ...result)
       }
     }
@@ -79,7 +88,7 @@ export function createLobby() {
     unlink(first)
     const clients = [first, second],
       choices = clients.map((ws) => ws.choice)
-    const room = { clients, game: new Match(choices) }
+    const room = { clients, game: new Match(choices), urgent: true }
     matches.add(room)
     clients.forEach((ws, i) => {
       ws.room = room
@@ -138,7 +147,7 @@ export function createLobby() {
     if (
       typeof msg !== 'string' ||
       msg.length > net.maxBytes ||
-      encoder.encode(msg).length > net.maxBytes ||
+      (/[^\x00-\x7f]/.test(msg) && encoder.encode(msg).length > net.maxBytes) ||
       ++ws.count > net.maxRate
     )
       return disconnect(ws)

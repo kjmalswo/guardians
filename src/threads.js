@@ -11,7 +11,8 @@ export function firstContact(q, travel, enemies) {
       z = e.z - q.z
     const along = x * dx + z * dz,
       side = x * dz - z * dx
-    const chord = (q.radius + e.radius) ** 2 - side ** 2
+    const radius = q.hostile ? r.enemyShotRadius + r.heroRadius : q.radius + e.radius
+    const chord = radius ** 2 - side ** 2
     if (chord < 0) continue
     const half = Math.sqrt(chord)
     if (along + half < 0) continue
@@ -21,7 +22,7 @@ export function firstContact(q, travel, enemies) {
       nearest = at
     }
   }
-  return target
+  return target && { target, distance: nearest }
 }
 
 const { rules: r } = window.GAME_DB

@@ -703,10 +703,10 @@ function clearActions() {
 }
 // Deliver discrete actions on the event itself, even on a slow render frame.
 // If the socket is busy, keep the actions for the next frame.
-function flushDuelInput() {
+function flushDuelInput(force = true) {
   if (!game?.duel || game.mode !== 'run' || game.countdown) return
   sampleInput()
-  if (game.send(input, performance.now(), true)) clearActions()
+  if (game.send(input, performance.now(), force)) clearActions()
 }
 function frame(now) {
   if (game && game.mode === 'run') {
@@ -852,7 +852,10 @@ canvas.onpointerdown = (e) => {
 }
 canvas.onpointermove = (e) => {
   if (e.pointerType === 'touch') {
-    if (joy?.id === e.pointerId) joystick(e)
+    if (joy?.id === e.pointerId) {
+      joystick(e)
+      flushDuelInput(false)
+    }
   } else {
     mouse = { x: e.clientX, y: e.clientY }
     touch = false
