@@ -557,7 +557,10 @@ function updateSkillRanks() {
     const marker = button.querySelector('.skill-rank')
     const { color, filled, number } = rankDisplay(rank)
     marker.style.setProperty('--rank-color', color)
-    marker.innerHTML = '<i class="filled"></i>'.repeat(filled) + '<i></i>'.repeat(r.treeSize - filled)
+    const remainingDot = rank > filled && filled < r.treeSize
+      ? `<i class="filled" style="--rank-color:${rankDisplay(rank - filled).color}"></i>`
+      : '<i></i>'
+    marker.innerHTML = '<i class="filled"></i>'.repeat(filled) + remainingDot.repeat(r.treeSize - filled)
     if (number) marker.insertAdjacentHTML('beforeend', `<b>${number}</b>`)
   })
 }
