@@ -252,7 +252,7 @@ window.GAME_DB = {
     "treeSize": 5,
     "unlock": [0,0,1,2,3],
     "maxStep": 0.0333,
-    "enemyPressure": { "start": 10, "hp": 0.005, "power": 0.001, "speed": 0.035, "speedCap": 2.75 },
+    "enemyPressure": { "start": 1, "hp": 0.005, "power": 0.001, "speed": 0.035, "speedCap": 2.75 },
     "enemyHpGrowth": 0.16,
     "enemyRamp": 0.016,
     "attackGrowth": 0.098,
