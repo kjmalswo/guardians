@@ -302,7 +302,7 @@ window.GAME_DB = {
     "dragonBonus": 1.15,
     "dragonMark": 3,
     "chainRange": 4.7,
-    "chainDamage": 0.48,
+    "chainDamage": 0.384,
     "recoil": 0.31,
     "stun": 0.6,
     "aimRange": 8,
@@ -543,7 +543,7 @@ window.GAME_DB = {
       "speed": 7.5,
       "power": 14,
       "basicCrit": 0.15,
-      "delay": 0.219,
+      "delay": 0.31285714285714283,
       "reach": 4.35,
       "claws": {
         "offsets": [-0.73,0,0.73],
