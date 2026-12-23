@@ -168,7 +168,7 @@ export class Battle {
     const pos = () => move({ x: 0, z: 0 }, a, r.spawnRadius)
     if (dist(pos(), this.p) < r.spawnRange) a += Math.PI
     const pressure = r.enemyPressure
-    const late = Math.max(0, this.wave - pressure.start)
+    const late = Math.max(0, this.wave - pressure.start + 1)
     const growth = 1 + w * r.enemyHpGrowth + w * w * r.enemyRamp
     const hp = t.hp * growth * (1 + late * late * pressure.hp) * (elite ? r.eliteHp : 1)
     const pace = Math.min(r.speedCap, 1 + w * r.speedGrowth) + late * pressure.speed
