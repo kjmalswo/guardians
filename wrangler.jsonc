@@ -4,7 +4,7 @@
   "main": "server/worker.js",
   "compatibility_date": "2026-04-10",
   "build": { "command": "npm run build" },
-  "assets": { "directory": ".", "run_worker_first": ["/duel"] },
-  "durable_objects": { "bindings": [{ "name": "DUELS", "class_name": "DuelArena" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DuelArena"] }]
+  "assets": { "directory": ".", "run_worker_first": ["/duel", "/api/ranked/*"] },
+  "durable_objects": { "bindings": [{ "name": "DUELS", "class_name": "DuelArena" }, { "name": "RANKS", "class_name": "RankBoard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DuelArena"] }, { "tag": "v2", "new_sqlite_classes": ["RankBoard"] }]
 }

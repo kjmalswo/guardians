@@ -4,14 +4,81 @@ window.GAME_DB = {
     "timeoutMs": 8000,
     "saveSchema": 1,
     "note": {
-      "id": "11",
-      "title": "고양이 기본 공격 상향",
+      "id": "12",
+      "title": "랭크전과 여덟 지역의 시련",
       "changes": [
-        "전류 피해가 기본 공격의 38%에서 48%로 증가",
-        "전류 확산 거리 4.4 → 4.7"
+        "랭크전에서 누적 피해, 돌파 웨이브, 처치 수를 합산한 최고 점수로 경쟁하세요.",
+        "5웨이브마다 새로운 지역 보스가 등장합니다. 공격 예고선과 보스 체력바의 기술명을 확인하세요.",
+        "35웨이브에는 내 기술을 모방하는 그림자 수호신, 40웨이브에는 세 가지 형태로 싸우는 파멸의 군주가 등장합니다.",
+        "41웨이브부터는 지역이 무작위로 바뀌며 더 강한 보스가 등장합니다."
       ]
     }
   },
+  "ranked": {
+    "damageUnit": 100,
+    "trophyColors": ["#ffcf50", "#d3e2f7", "#e59258"],
+    "wavePoints": 1000,
+    "killPoints": 10,
+    "leaderboardSize": 100,
+    "idPattern": "^[A-Za-z0-9가-힣_]{2,16}$",
+    "pinPattern": "^[0-9]{4}$",
+    "pinLength": 4,
+    "timeoutMs": 12000,
+    "ui": {
+      "title": "랭크전",
+      "board": "랭킹",
+      "id": "아이디",
+      "pin": "PIN 숫자 4자리",
+      "login": "로그인",
+      "register": "회원가입",
+      "logout": "로그아웃",
+      "hint": "한글·영문·숫자·밑줄로 2~16자 아이디를 만들어 주세요. 아이디는 랭킹에 공개됩니다.",
+      "play": "랭크전 시작",
+      "finish": "종료하고 점수 등록",
+      "score": "점수",
+      "points": "점",
+      "place": "위",
+      "best": "개인 최고",
+      "per": "당",
+      "each": "마다",
+      "empty": "아직 등록된 점수가 없습니다.",
+      "rankingRule": "아이디별 최고 점수 순으로 표시합니다.",
+      "saving": "점수를 등록하고 있습니다.",
+      "saved": "점수 등록 완료",
+      "retry": "다시 시도",
+      "retrySave": "점수 다시 등록",
+      "lose": "점수를 등록하지 않고 나가기",
+      "offline": "랭크전은 게임 서버에 연결해야 이용할 수 있습니다.",
+      "errors": {
+        "invalid": "아이디 형식과 숫자 4자리 PIN을 확인해 주세요.",
+        "taken": "이미 사용 중인 아이디입니다.",
+        "credentials": "아이디 또는 PIN이 일치하지 않습니다.",
+        "throttled": "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+        "auth": "로그인 시간이 만료되었습니다. 다시 로그인해 주세요.",
+        "run": "만료되었거나 유효하지 않은 경기입니다.",
+        "result": "경기 기록을 확인할 수 없습니다.",
+        "server": "랭킹 서버와 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      }
+    }
+  },
+  "bossRules": {
+    "repeatHp": 1.2, "repeatPower": 1.1, "repeatTitle": "강화",
+    "pulse": 0.85, "impact": 0.38, "bind": 1.1, "freeze": 0.75,
+    "iceInertia": 2.4, "slip": 0.74, "pull": 5.8, "push": 6,
+    "rayLength": 21, "rayWidth": 0.94, "spacing": 4, "stagger": 0.38,
+    "copy": { "volley": 7, "spread": 0.18, "ward": 3, "guard": 0.5, "heal": 0.035,
+      "duration": 4, "hits": 5, "slashes": 3, "pack": [1,2,4], "chase": 4.6, "orbit": 5, "spin": 2.8 }
+  },
+  "regions": [
+    {"id":"root","name":"망자의 숲","boss":"타락한 나무정령","skill":"뿌리 속박","floor":"#8cc7a0","glow":"#aaff76","radius":2.7,"count":3},
+    {"id":"lava","name":"잿빛 화산","boss":"용암 거인","skill":"용암 분출","floor":"#ff9979","glow":"#ff732b","radius":3.1,"duration":8,"count":3},
+    {"id":"ice","name":"얼어붙은 호수","boss":"설원의 군주","skill":"빙결과 빙판","floor":"#92dcff","glow":"#8dfaff","radius":4.2,"duration":7},
+    {"id":"arms","name":"심연의 사원","boss":"심해의 크라켄","skill":"촉수 강타","floor":"#6698cf","glow":"#39ffdd","count":8},
+    {"id":"bolt","name":"번개의 성채","boss":"뇌신","skill":"연쇄 낙뢰","floor":"#d4bcff","glow":"#ffe569","radius":2.35,"count":5,"blink":4.8},
+    {"id":"void","name":"공허의 차원","boss":"차원 포식자","skill":"공간 왜곡","floor":"#a686ef","glow":"#df8dff","radius":2.2,"reach":10,"duration":4},
+    {"id":"mirror","name":"거울의 신전","boss":"그림자 수호신","skill":"기술 복제","floor":"#aab6df","glow":"#ff82e0"},
+    {"id":"doom","name":"종말의 왕좌","boss":"파멸의 군주","skill":"파멸","floor":"#ff8495","glow":"#ff415b","thresholds":[0.67,0.33],"forms":["왕관","타락","종말"],"tempo":[1,1.25,1.55],"rays":[4,6,8],"radius":3.3,"duration":3.5}
+  ],
   "ui": {
     "patchNotes": "패치노트",
     "noNotes": "아직 등록된 패치노트가 없습니다.",
@@ -264,8 +331,6 @@ window.GAME_DB = {
     "spread": 0.28,
     "avoid": 0.85,
     "enemyBullet": 6.6,
-    "bossBullets": 12,
-    "bossAngle": 0.32,
     "bossSkillCD": 4.8,
     "bossWindup": 1.25,
     "bossHeal": 0.25,

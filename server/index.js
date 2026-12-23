@@ -1,3 +1,6 @@
+import { createRanked, rankPath } from './ranked.js'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
@@ -57,8 +60,23 @@ async function assets() {
     res.end(req.method === 'HEAD' ? undefined : data)
   }
 }
-export async function createApp() {
-  const server = createServer(await assets())
+export async function createApp(database = ':memory:') {
+  const serve = await assets()
+  const db = new DatabaseSync(database)
+  const rank = createRanked((query, ...values) => db.prepare(query).all(...values))
+  const server = createServer(async (req, res) => {
+    if (!req.url.startsWith(rankPath)) return serve(req, res)
+    try {
+      const request = new Request('http://' + req.headers.host + req.url, {
+        method: req.method, headers: req.headers, body: req.method === 'POST' ? req : null, duplex: 'half',
+      })
+      const response = await rank(request, req.socket.remoteAddress)
+      res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text())
+    } catch {
+      res.writeHead(400).end()
+    }
+  })
+  server.on('close', () => db.close())
   const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: net.maxBytes })
   const lobby = createLobby()
   server.on('upgrade', (req, socket, head) => {
@@ -106,7 +124,8 @@ export async function createApp() {
   }
 }
 if (import.meta.main) {
-  const app = await createApp()
+  mkdirSync('.wrangler', { recursive: true })
+  const app = await createApp('.wrangler/ranked.sqlite')
   const port = Number(process.env.PORT || 3000)
   app.server.listen(port, process.env.HOST || '0.0.0.0', () => console.log('Guardians HTTP + WebSocket ·', port))
   process.on('SIGTERM', () => app.close())

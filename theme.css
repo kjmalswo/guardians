@@ -1398,11 +1398,11 @@ html:has(#play:not([hidden])) {
 }
 .mode-row {
   display: grid;
-  grid-template-columns: 1.64fr 1fr;
-  gap: 12px;
+  grid-template-columns: 1.46fr 1fr 1fr;
+  gap: clamp(5px, 0.65vw, 12px);
   width: 100%;
 }
-#duel {
+#ranked, #duel {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1414,7 +1414,7 @@ html:has(#play:not([hidden])) {
   color: #ffd7b2;
   font: clamp(18px, 1.53vw, 32px) var(--serif);
 }
-#duel:before {
+#ranked:before, #duel:before {
   content: '';
   position: absolute;
   inset: 1px;
@@ -1422,8 +1422,80 @@ html:has(#play:not([hidden])) {
   background: linear-gradient(135deg, #56212b, #24141f);
   z-index: -1;
 }
-#duel svg {
+#ranked svg, #duel svg {
   width: 1.12em;
+}
+#ranked {
+  background: linear-gradient(140deg, #ffdd94, #89744f);
+  color: #ffe6aa;
+}
+#ranked:before { background: linear-gradient(135deg, #314365, #131d34); }
+.mode-row button { white-space: nowrap; gap: 0.3em; letter-spacing: 0; }
+dialog[data-screen="ranked"] { width: min(830px, 95vw); }
+#rankPanel:has(section) {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap: var(--pad);
+}
+#rankPanel h3, .rank-account {
+  display: flex;
+  gap: 0.55em;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+#rankPanel h3 svg { width: 1.25em; color: var(--gold); }
+#rankPanel .rank-rule {
+  padding: 0.7em;
+  border-block: var(--rule);
+  color: var(--gold);
+}
+#rankPanel .rank-help { font-size: 0.88em; color: var(--dim); }
+#rankAuth {
+  display: grid;
+  gap: 0.6em;
+  grid-template-columns: 1fr 1fr;
+}
+#rankAuth input { grid-column: 1 / -1; font-size: max(16px, 1em); }
+#rankAuth button { padding-inline: 0.5em; margin: 0; }
+#rankMessage { color: #ffc3a8; }
+#rankPanel button:disabled, dialog[data-screen="over"] button:disabled { opacity: 0.55; cursor: wait; }
+#rankList {
+  max-height: 50svh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#rankList li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.35em 0.7em;
+  align-items: center;
+  text-align: left;
+  padding: 0.75em;
+  border-top: var(--rule);
+}
+#rankId, #rankList strong { overflow-wrap: anywhere; }
+#rankList li > b { color: var(--gold); }
+#rankList li > b:first-child { color: var(--trophy, var(--dim)); font-size: 0.9em; }
+#rankList .rank-name { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
+#rankList .rank-name svg {
+  flex: none;
+  width: 1.45em;
+  height: 1.45em;
+  color: var(--trophy);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 35%, transparent));
+}
+#rankList .rank-name path { fill: currentColor; fill-opacity: 0.5; }
+#rankList small { grid-column: 1 / -1; color: var(--copy); }
+#rankList .rank-self { background: #273b53; box-shadow: inset 3px 0 var(--gold); }
+@media (max-width: 760px) {
+  #rankPanel:has(section) { grid-template-columns: 1fr; }
+  .mode-row button { font-size: clamp(14px, 4.4vw, 19px) !important; }
+}
+@media (max-width: 360px), (orientation: landscape) and (max-height: 500px) {
+  .mode-row svg { display: none; }
 }
 .duel-crest {
   display: flex;

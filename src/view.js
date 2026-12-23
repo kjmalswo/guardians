@@ -1,3 +1,4 @@
+import { scenery, adorn, warnings } from './regions.js'
 import { drawUltimate } from './ultimate.js'
 import { decodeGuardian, guardianMaterial, poseGuardian } from './guardian.js'
 import { MagicPass } from './magic.js'
@@ -125,12 +126,14 @@ export class View {
     const rim = new DirectionalLight(0x82bbff, 1.82)
     rim.position.set(3, 5, -7)
     this.scene.add(rim)
-    const ground = model('floor')
+    const field = stone.clone()
+    this.scenery = scenery(this.scene, field)
+    const ground = model('floor', field)
     const fieldScale = r.arena / r.floorRadius
     ground.scale.set(fieldScale, 1, fieldScale)
     this.scene.add(ground)
     for (let i = 0; i < r.arenaBays; i++) {
-      const bay = model('bay')
+      const bay = model('bay', field)
       bay.scale.copy(ground.scale)
       bay.rotation.y = (i * tau) / r.arenaBays
       this.scene.add(bay)
@@ -207,7 +210,7 @@ export class View {
     actor.position.set(p.x, 0, p.z)
     actor.scale.setScalar(size)
     if (actor.levels) {
-      poseGuardian(actor, t, p.a, true, 0, !!p.hostile, 2 * size * this.scale * this.dpr, true)
+      poseGuardian(actor, t, p.a, true, 0, !!p.hostile || p.kind === 'boss', 2 * size * this.scale * this.dpr, true)
       return
     }
     actor.rotation.y = Math.PI + p.a
@@ -291,7 +294,15 @@ export class View {
       this.spirit(game.rivalKey, rival, rival.g, t, -1)
       this.g = g
     }
-    for (const e of game.enemies) if (!e.spawn) this.animate(e, e.kind, e, e.size, t, e.wind || e.stun ? 0 : t)
+    this.scenery(game.region)
+    for (const e of game.enemies) {
+      if (e.spawn) continue
+      const king = e.kind === 'boss'
+      const mirror = king && window.GAME_DB.regions[game.region].id === 'mirror'
+      const name = mirror ? (g.model ?? g.id) : e.kind
+      this.animate(e, name, e, e.size, t, e.wind || e.stun ? 0 : t)
+      if (king) adorn(this.tracked.get(e), game.region, e.phase || 0, t)
+    }
     for (const w of game.pets) {
       this.animate(w, 'wolf', w, r.wolfSize, t, t)
     }
@@ -433,6 +444,7 @@ export class View {
         orb(x + Math.sin(t * 3 + j) * 0.23 * s, y - f * s, s * (1 - f) * 0.65, '#ffb330')
       }
     }
+    warnings(this, game, ellipse)
     ellipse(p, 0.87, c, 0.99, 2.2, 0, p.a, 2.6)
     ellipse(p, 1.07, r.heroColor, 0.99, 4, 0, p.a, 0.18)
     if (p.immune) ellipse(p, 1.21, r.heroColor, 0.74, 1.5, 0.07)
@@ -471,15 +483,13 @@ export class View {
         continue
       }
       if (e.wind) {
-        const q = e.pattern ? e.target : e,
-          range = e.pattern ? r.warnRadius : e.t.range
+        const q = e, range = e.t.range
         if (e.kind === 'seer') {
           const end = { x: q.x + Math.sin(q.a) * r.shotRange, z: q.z + Math.cos(q.a) * r.shotRange }
           line(this.project(q), this.project(end), r.enemyColor, 3, 0.69)
         } else {
           ellipse(q, range, r.enemyColor, 0.94, 2, 0.15)
-          ellipse(q, range * (1 - e.wind / (e.pattern ? r.bossWindup : e.t.wind)), r.enemyColor, 0.85, 2, 0.17)
-          if (e.pattern) ellipse(e, e.radius * 1.53, r.enemyColor)
+          ellipse(q, range * (1 - e.wind / e.t.wind), r.enemyColor, 0.85, 2, 0.17)
         }
       }
       const [x, y] = this.project(e, e.size * 2.48)

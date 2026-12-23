@@ -1,8 +1,11 @@
+import { createRanked, rankPath } from './ranked.js'
 import { createLobby } from './lobby.js'
 
 export default {
   fetch(request, env) {
     const url = new URL(request.url)
+    if (url.pathname.startsWith(rankPath))
+      return env.RANKS.getByName('leaderboard', { locationHint: 'apac-ne' }).fetch(request)
     if (url.pathname !== '/duel') return new Response(null, { status: 404 })
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
       return new Response(null, { status: 426, headers: { Upgrade: 'websocket' } })
@@ -28,5 +31,14 @@ export class DuelArena {
     socket.addEventListener('close', leave)
     socket.addEventListener('error', leave)
     return new Response(null, { status: 101, webSocket: client })
+  }
+}
+
+export class RankBoard {
+  constructor(state) {
+    this.handle = createRanked((query, ...values) => [...state.storage.sql.exec(query, ...values)])
+  }
+  fetch(request) {
+    return this.handle(request, request.headers.get('CF-Connecting-IP') || 'unknown')
   }
 }

@@ -3,12 +3,13 @@ import { startUltimate } from './ultimate.js'
 import { saveUpdate, readUpdate, consumeUpdate, watchRelease, unreadNotes, showNotes } from './releases.js'
 import { icon, emblem, sky, spellIcon } from './art.js'
 import { damageChart } from './damage-chart.js'
+import { rankedMenu, rankedScore, submitRank } from './ranked.js'
 import { Battle } from './combat.js'
 import { connect } from './online.js'
 import { renderCrestSound } from './crest-audio.js'
 import { View } from './view.js'
-const { rules: r, guardians: all, ui: u, foes } = window.GAME_DB
-const { duel } = window.GAME_DB
+const { rules: r, guardians: all, ui: u, regions, bossRules } = window.GAME_DB
+const { duel, ranked: { ui: ru } } = window.GAME_DB
 const du = duel.ui
 let session
 const $ = (id) => document.getElementById(id)
@@ -274,7 +275,7 @@ function pause() {
   show(
     'pause',
     u.pause,
-    `<p>${u.wave} ${game.wave} · ${u.kills} ${game.kills}</p>${damageChart(game)}<button class="primary" id="resume">${u.resume}</button>` +
+    `<p>${u.wave} ${game.wave} · ${u.kills} ${game.kills}${game.ranked ? ' · ' + ru.title + ' ' + rankedScore(game) : ''}</p>${damageChart(game)}<button class="primary" id="resume">${u.resume}</button>` +
       ['tree', 'keys', 'settings', 'back']
         .map((k) => `<button class="outline" id="p-${k}">${u[k === 'tree' ? 'build' : k]}</button>`)
         .join(''),
@@ -283,7 +284,12 @@ function pause() {
   button('p-tree', tree)
   button('p-keys', controls)
   button('p-settings', settings)
-  button('p-back', lobby)
+  if (game.ranked) {
+    button('p-back', () => {
+      game.mode = 'over'
+      over()
+    }, ru.finish)
+  } else button('p-back', lobby)
 }
 function lobby() {
   session?.close()
@@ -345,8 +351,30 @@ function level() {
       level()
     })
 }
+function rankLobby() {
+  rankedMenu(show, all[selected], start)
+}
 function over() {
   reset()
+  if (game.ranked) {
+    show(
+      'over',
+      ru.title + ' · ' + rankedScore(game),
+      `<p>${u.score} ${game.clear} · ${u.kills} ${game.kills} · ${u.level} ${game.level}</p>
+       ${damageChart(game)}<p role="status" id="rankStatus"></p>
+       <button class="primary" id="rankView">${icon('trophy')}${ru.board}</button>
+       <button class="primary" id="rankResend" hidden>${ru.retrySave}</button>
+       <button class="outline" id="return">${u.back}</button>`,
+      false,
+    )
+    button('rankView', () => {
+      lobby()
+      rankLobby()
+    })
+    button('return', lobby)
+    submitRank(game)
+    return
+  }
   show(
     'over',
     u.over,
@@ -622,12 +650,14 @@ function enter(battle) {
   view.render(game, prefs.motion)
   hud()
 }
-async function start() {
+async function start(ranked) {
   if (busy) return
   busy = true
   try {
     await prepare()
-    enter(new Battle(selected, sound))
+    const battle = new Battle(selected, sound)
+    if (ranked) battle.ranked = ranked
+    enter(battle)
   } catch (err) {
     console.error(err)
     lobby()
@@ -656,7 +686,7 @@ function showUltimateCrest() {
 function hud() {
   const { p, wave, clear, boss, rest, enemies, pending, level, need, xp, kills, g, banner } = game
   // Only a successful local cast (server-confirmed in PvP) starts a new R cooldown.
-  if (!game.duel && best < clear) {
+  if (!game.duel && !game.ranked && best < clear) {
     best = clear
     save()
   }
@@ -665,16 +695,20 @@ function hud() {
   else {
     $('xp').style.width = Math.min(1, xp / need) * 100 + '%'
 
-    text('rank', g.name + ' · ' + u.level + ' ' + level)
+    text('rank', g.name + ' · ' + u.level + ' ' + level + (game.ranked ? ' · ' + rankedScore(game) : ''))
     text(
       'tally',
       u.kills + ' ' + kills + (game.id === 'wolf' ? ' · ' + u.companions + ' ' + game.pets.length : ''),
     )
-    text('wave', u.wave + ' ' + wave)
+    const region = regions[game.region]
+    text('wave', u.wave + ' ' + wave + ' · ' + region.name)
     text('enemies', rest ? u.next + ' ' + Math.ceil(rest) : u.left + ' ' + (pending + enemies.length))
     let king = enemies.find((e) => e.kind === 'boss')
     if (king) {
-      if (!$('boss').firstChild) $('boss').innerHTML = foes.boss.name + '<div class="bar"><i></i></div>'
+      const title = (game.empowered ? bossRules.repeatTitle + ' ' : '') + region.boss
+      const skill = region.forms?.[king.phase || 0] || king.technique || region.skill
+      if (!$('boss').firstChild) $('boss').innerHTML = '<span></span><div class="bar"><i></i></div>'
+      $('boss').firstChild.textContent = title + ' · ' + skill
       $('boss').querySelector('i').style.width = (king.hp / king.max) * 100 + '%'
     } else text('boss', '')
     text(
@@ -682,7 +716,7 @@ function hud() {
       rest
         ? u.wave + ' ' + clear + ' ' + u.victory
         : banner
-          ? (boss ? u.boss + ' · ' : '') + u.wave + ' ' + wave
+          ? (boss ? region.boss : region.name) + ' · ' + u.wave + ' ' + wave
           : '',
     )
     $('banner').style.opacity = Math.min(1, rest || banner)
@@ -884,6 +918,7 @@ $('tiles').innerHTML = all
       sound('click')
     }),
 )
+button('ranked', rankLobby, icon('trophy') + ru.title)
 button('duel', () => duelMenu(), icon('swords') + du.entry)
 button('start', start, icon('swords') + u.start)
 button('controls', controls, icon('keys') + u.keys)

@@ -35,7 +35,6 @@ export function weave(game, e, kind, damage, direction) {
   if (kind === 'snare') {
     e.net = { x: Math.sin(direction), z: Math.cos(direction) }
     e.wind = 0
-    e.pattern = false
     return true
   }
   if (kind === 'loom') {

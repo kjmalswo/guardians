@@ -1,7 +1,8 @@
+import { enterRegion, special, stepHazards, transform } from './bosses.js'
 import { BASIC, SHIFT, E, R, creditDamage, emptyDamage } from './damage.js'
 import { firstContact, weave, stepThreads } from './threads.js'
 import { castSkill, stepSpirit, stepPack, stepZones, wildfire } from './skills.js'
-const { rules: r, foes, guardians } = window.GAME_DB
+const { rules: r, bossRules, foes, guardians } = window.GAME_DB
 const tau = Math.PI * 2
 export const length = (x, z) => Math.hypot(x, z)
 const dist = (a, b) => length(a.x - b.x, a.z - b.z)
@@ -148,6 +149,7 @@ export class Battle {
   }
   begin() {
     this.wave++
+    enterRegion(this)
     this.boss = this.wave % r.bossEvery === 0
     this.rest = 0
     this.pending = Math.min(r.cap, Math.floor(r.enemies + (this.wave - 1) * r.extra))
@@ -170,7 +172,7 @@ export class Battle {
     const pressure = r.enemyPressure
     const late = Math.max(0, this.wave - pressure.start + 1)
     const growth = 1 + w * r.enemyHpGrowth + w * w * r.enemyRamp
-    const hp = t.hp * growth * (1 + late * late * pressure.hp) * (elite ? r.eliteHp : 1)
+    const hp = (boss && this.empowered ? bossRules.repeatHp : 1) * t.hp * growth * (1 + late * late * pressure.hp) * (elite ? r.eliteHp : 1)
     const pace = Math.min(r.speedCap, 1 + w * r.speedGrowth) + late * pressure.speed
     this.enemies.push({
       ...pos(),
@@ -182,7 +184,7 @@ export class Battle {
       size: t.size * (elite ? r.eliteScale : 1),
       radius: t.radius * (elite ? r.eliteScale : 1),
       speed: t.speed * Math.min(pressure.speedCap, pace),
-      power: t.power * (1 + w * r.attackGrowth) * (1 + late * late * pressure.power),
+      power: (boss && this.empowered ? bossRules.repeatPower : 1) * t.power * (1 + w * r.attackGrowth) * (1 + late * late * pressure.power),
       cd: 0,
       wind: 0,
       spawn: r.spawnTell,
@@ -352,6 +354,7 @@ export class Battle {
       e.flash = r.flash
     }
     damage *= this.mult
+    if (e.ward) damage *= bossRules.copy.guard
     this.recordDamage(e, damage, source)
     e.hp -= damage
     const color = element === 'fire' ? guardians[0].color : element === 'wind' ? guardians[3].color : this.g.color
@@ -470,19 +473,25 @@ export class Battle {
     this.sound('dash')
   }
   cast(i, aim) {
-    return castSkill(this, i, aim)
+    const used = castSkill(this, i, aim)
+    if (used && this.boss) {
+      const king = this.enemies.find(e => e.kind === 'boss')
+      if (king) king.copy = i
+    }
+    return used
   }
   player(dt, input) {
     const { p } = this
     for (const key of ['dash', 'immune', 'swing', 'cast', 'boost', 'dawn', 'gallop']) dec(p, key, dt)
     dec(p, 'attack', dt * (1 - (p.chill || 0)))
     p.cd = p.cd.map((t) => Math.max(0, t - dt))
+    if (p.frozen) return
     const dir = input.x || input.z ? Math.atan2(input.x, input.z) : null
     let aim = input.aim
     if (!aim) aim = nearest(p, this.targets()) || move(point(p), dir ?? p.a, r.aimRange)
     if (dist(p, aim)) p.a = angle(p, aim)
-    if (input.dash) this.dash(dir ?? p.a)
-    for (const i of input.skills) this.cast(i, aim)
+    if (!p.bound && input.dash) this.dash(dir ?? p.a)
+    if (!p.bound) for (const i of input.skills) this.cast(i, aim)
     if (p.charge) {
       const before = point(p)
       clamp(move(p, p.direction, p.velocity * Math.min(dt, p.charge)))
@@ -510,7 +519,15 @@ export class Battle {
       dec(p, 'charge', dt)
       if (ride && !p.charge) p.gallop = this.g.skills[1][6] + (this.b.gallopTime || 0)
     } else {
-      if (dir !== null) {
+      if (p.sliding && !p.bound) {
+        const blend = 1 - Math.exp(-bossRules.iceInertia * dt)
+        for (const axis of ['x','z']) {
+          const key = 'slide' + axis
+          p[key] = (p[key] || 0) * (1 - blend) + input[axis] * blend
+          p[axis] += p[key] * this.speed * dt * bossRules.slip
+        }
+        clamp(p)
+      } else if (dir !== null && !p.bound) {
         clamp(move(p, dir, this.speed * dt))
         p.run += dt
       } else p.run = 0
@@ -603,24 +620,19 @@ export class Battle {
     }
     this.status(e, dt)
     if (e.net || e.stun || e.hp <= 0) return
+    if (boss) {
+      transform(this, e)
+      dec(e, 'ward', dt)
+      dec(e, 'lock', dt)
+      if (e.lock) return
+    }
     if (e.wind) {
       dec(e, 'wind', dt * (1 - (e.chill || 0)))
       if (!e.wind) {
-        if (e.kind === 'seer' || e.pattern) {
-          const count = e.pattern ? r.bossBullets : 1
-          for (let i = 0; i < count; i++)
-            this.bullets.push({
-              ...point(e),
-              a: e.a + (i * tau) / count,
-              life: r.shotRange / r.enemyBullet,
-              dmg: e.power,
-              hostile: true,
-            })
-          if (e.pattern) {
-            if (dist(p, e.target) <= r.warnRadius) this.hurt(e.power)
-            this.fx('ring', e.target, r.enemyColor, r.warnRadius)
-            e.pattern = false
-          }
+        if (e.kind === 'seer') {
+          this.bullets.push({
+            ...point(e), a: e.a, life: r.shotRange / r.enemyBullet, dmg: e.power, hostile: true,
+          })
         } else {
           if (dist(e, p) < t.range + r.heroRadius) this.hurt(e.power)
           this.fx('ring', e, r.enemyColor, t.range)
@@ -631,11 +643,7 @@ export class Battle {
     }
     e.a = angle(e, p)
     if (boss && !e.special) {
-      e.special = r.bossSkillCD / r.bossPhases[(this.wave / r.bossEvery - 1) % r.bossPhases.length]
-      e.wind = r.bossWindup
-      e.pattern = true
-      e.target = point(p)
-      e.a += r.bossAngle
+      special(this, e)
     } else if (!e.cd && dist(p, e) <= t.range) e.wind = t.wind
     else if (dist(p, e) > t.range * r.avoid) move(e, e.a, dt * e.speed * (e.slow ? r.slow : 1))
     for (const other of this.enemies) {
@@ -669,10 +677,16 @@ export class Battle {
       for (let i = 0; i < r.batch && this.pending; i++, this.pending--) this.spawn(random(pool))
       this.timer = r.interval
     }
+    if (this.boss) {
+      dec(this.p, 'bound', dt)
+      dec(this.p, 'frozen', dt)
+      if (!this.p.sliding) this.p.slidex = this.p.slidez = 0
+    }
     this.player(dt, input)
     this.ordnance(dt)
     for (const e of this.enemies) if (e.hp > 0) this.monster(e, dt)
     this.enemies = this.enemies.filter((e) => e.hp > 0)
+    if (this.boss) stepHazards(this, dt, clamp)
     if (this.mode === 'over') return
     if (!this.enemies.length && !this.pending && !this.rest) {
       this.clear = this.wave
